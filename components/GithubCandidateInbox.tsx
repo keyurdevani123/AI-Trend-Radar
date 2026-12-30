@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Candidate = {
   id: string;
@@ -17,13 +17,12 @@ type Candidate = {
   last_seen_at: string;
 };
 
-export function GithubCandidateInbox() {
-  const [token, setToken] = useState("");
+export function GithubCandidateInbox({ token, onChanged }: { token: string; onChanged: () => void }) {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function loadCandidates() {
+  const loadCandidates = useCallback(async () => {
     setBusy(true);
     setMessage("");
     try {
@@ -41,7 +40,11 @@ export function GithubCandidateInbox() {
     } finally {
       setBusy(false);
     }
-  }
+  }, [token]);
+
+  useEffect(() => {
+    void loadCandidates();
+  }, [loadCandidates]);
 
   async function reviewCandidate(id: string, status: "reviewed" | "rejected") {
     setBusy(true);
@@ -56,6 +59,7 @@ export function GithubCandidateInbox() {
       if (!response.ok) throw new Error(result.error ?? "Could not update candidate.");
       setCandidates((current) => current.filter((candidate) => candidate.id !== id));
       setMessage(status === "reviewed" ? "Marked reviewed. Add it to the public catalog only after editorial verification." : "Candidate rejected.");
+      onChanged();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not update candidate.");
     } finally {
@@ -67,10 +71,11 @@ export function GithubCandidateInbox() {
     <section className="candidate-inbox" aria-labelledby="candidate-inbox-title">
       <h2 id="candidate-inbox-title">GitHub-discovered candidates</h2>
       <p>Scheduled repository searches suggest leads only. Stars and repository descriptions are not proof that a project is a usable AI product.</p>
-      <div className="candidate-token-row">
-        <label htmlFor="candidate-admin-token">Admin API token</label>
-        <input id="candidate-admin-token" type="password" autoComplete="current-password" value={token} onChange={(event) => setToken(event.target.value)} />
-        <button className="button button-primary" disabled={busy || !token} onClick={loadCandidates} type="button">Load candidates</button>
+      <div className="admin-queue-toolbar">
+        <p>Review candidates separately; this never creates or publishes a tool.</p>
+        <button className="button button-secondary" disabled={busy} onClick={() => void loadCandidates()} type="button">
+          {busy ? "Loading…" : "Refresh candidates"}
+        </button>
       </div>
       <p className="admin-message" role="status">{message}</p>
       {candidates.length > 0 && (
@@ -91,8 +96,8 @@ export function GithubCandidateInbox() {
               </p>
               {candidate.topics.length > 0 && <p className="candidate-meta">Topics: {candidate.topics.join(", ")}</p>}
               <div className="admin-actions">
-                <button className="button button-primary" disabled={busy} onClick={() => reviewCandidate(candidate.id, "reviewed")}>Mark reviewed</button>
-                <button className="button button-secondary" disabled={busy} onClick={() => reviewCandidate(candidate.id, "rejected")}>Reject</button>
+                <button className="button button-primary" disabled={busy} onClick={() => void reviewCandidate(candidate.id, "reviewed")}>Mark reviewed</button>
+                <button className="button button-secondary" disabled={busy} onClick={() => void reviewCandidate(candidate.id, "rejected")}>Reject</button>
               </div>
             </article>
           ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Submission = {
   id: string;
@@ -11,14 +11,12 @@ type Submission = {
   submitted_at: string;
 };
 
-export function AdminInbox() {
-  const [token, setToken] = useState("");
+export function AdminInbox({ token, onChanged }: { token: string; onChanged: () => void }) {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function loadQueue(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
+  const loadQueue = useCallback(async () => {
     setBusy(true);
     setMessage("");
     try {
@@ -36,7 +34,11 @@ export function AdminInbox() {
     } finally {
       setBusy(false);
     }
-  }
+  }, [token]);
+
+  useEffect(() => {
+    void loadQueue();
+  }, [loadQueue]);
 
   async function review(id: string, status: "approved" | "rejected") {
     setBusy(true);
@@ -51,6 +53,7 @@ export function AdminInbox() {
       if (!response.ok) throw new Error(result.error ?? "Could not update this suggestion.");
       setSubmissions((current) => current.filter((submission) => submission.id !== id));
       setMessage(status === "approved" ? "Marked reviewed and approved for editorial consideration." : "Suggestion rejected.");
+      onChanged();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not update this suggestion.");
     } finally {
@@ -60,11 +63,12 @@ export function AdminInbox() {
 
   return (
     <div className="admin-content">
-      <form className="admin-token-form" onSubmit={loadQueue}>
-        <label htmlFor="admin-token">Admin API token</label>
-        <input id="admin-token" type="password" autoComplete="current-password" value={token} onChange={(event) => setToken(event.target.value)} required />
-        <button className="button button-primary" disabled={busy || !token}>Load pending suggestions</button>
-      </form>
+      <div className="admin-queue-toolbar">
+        <p>Suggestions are private until reviewed. Approval does not publish a tool.</p>
+        <button className="button button-secondary" disabled={busy} onClick={() => void loadQueue()} type="button">
+          {busy ? "Loading…" : "Refresh suggestions"}
+        </button>
+      </div>
       <p className="admin-message" role="status">{message}</p>
       {submissions.length > 0 && (
         <div className="admin-list">
@@ -78,8 +82,8 @@ export function AdminInbox() {
               <p>{submission.reason}</p>
               {submission.submitter_email && <p className="admin-email">Follow-up: {submission.submitter_email}</p>}
               <div className="admin-actions">
-                <button className="button button-primary" disabled={busy} onClick={() => review(submission.id, "approved")}>Approve for editorial consideration</button>
-                <button className="button button-secondary" disabled={busy} onClick={() => review(submission.id, "rejected")}>Reject</button>
+                <button className="button button-primary" disabled={busy} onClick={() => void review(submission.id, "approved")}>Approve for editorial consideration</button>
+                <button className="button button-secondary" disabled={busy} onClick={() => void review(submission.id, "rejected")}>Reject</button>
               </div>
             </article>
           ))}

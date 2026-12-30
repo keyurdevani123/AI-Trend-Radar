@@ -26,7 +26,7 @@ test("seeds catalog rows idempotently without claiming pricing or verification",
   assert.deepEqual(result, {
     tools: tools.length,
     categories: categories.length,
-    sources: tools.length,
+    sources: tools.reduce((count, tool) => count + tool.sources.length, 0),
   });
   const toolRows = calls.find((call) => call.url.pathname.endsWith("/tools")).rows;
   assert.ok(toolRows.every((row) => !("status" in row)));

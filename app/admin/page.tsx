@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { AdminInbox } from "@/components/AdminInbox";
-import { GithubCandidateInbox } from "@/components/GithubCandidateInbox";
+import { AdminDashboard } from "@/components/AdminDashboard";
 
 export const metadata: Metadata = {
-  title: "Suggestion review",
+  title: "Admin workspace",
+  description: "Private catalog, evidence, and community-submission administration.",
   robots: { index: false, follow: false },
 };
 
@@ -12,13 +12,10 @@ export default function AdminPage() {
     <main id="main" className="page-main admin-page">
       <section className="page-intro">
         <p className="eyebrow eyebrow-dark">PRIVATE WORKSPACE</p>
-        <h1>Suggestion review</h1>
-        <p>Review incoming tool suggestions. Approved items still need editorial verification before being added to the public directory.</p>
+        <h1>Admin workspace</h1>
+        <p>Manage catalog profiles, evidence, pricing reviews, community suggestions, and GitHub-discovered leads. Public claims stay tied to sources you have checked.</p>
       </section>
-      <section className="admin-section">
-        <AdminInbox />
-        <GithubCandidateInbox />
-      </section>
+      <AdminDashboard />
     </main>
   );
 }
