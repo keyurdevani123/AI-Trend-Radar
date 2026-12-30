@@ -47,7 +47,7 @@ Suggestion intake is limited to five submissions per IP per UTC day. The databas
 
 ## Current data and boundaries
 
-The included tools are editorial seed entries, not independently verified endorsements. Listings link to official provider pages; pricing and current features are explicitly left for curators to verify. The GitHub workflow collects candidate repositories separately and never publishes them. Popular and Rising results require linked, verified sources and enough comparable history; GitHub candidate snapshots do not count as product metrics. Product Hunt ingestion is deferred because its API docs prohibit commercial use absent permission. AI summaries, analytics, and bot-challenge integration are not connected yet. No source metrics are fabricated.
+As of 2026-12-30, nine starter profiles have been checked against official product or documentation pages and published; Perplexity remains a draft because its official pages could not be reviewed here. Pricing facts and published-tool metric snapshots are still empty, so the UI correctly shows those as unverified or unavailable. GitHub candidate repositories remain separate and are never published automatically. Popular and Rising results require linked, verified sources and enough comparable history; candidate snapshots do not count as product metrics. Product Hunt ingestion is deferred pending commercial-use permission. AI summaries, analytics, and bot-challenge integration are not connected. No source metrics are fabricated.
 
 ## Credentials / API keys
 

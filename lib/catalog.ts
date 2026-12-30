@@ -48,11 +48,11 @@ const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
     slug: "cursor",
     name: "Cursor",
     category: "Coding",
-    oneLiner: "A code editor with AI features built into the development workflow.",
+    oneLiner: "AI coding agents across the editor, terminal, and cloud workflows.",
     description:
-      "Cursor is an AI-focused code editor for developers who want assistance while navigating and changing a codebase. Confirm supported models, usage limits, and editor features on its official site.",
+      "Cursor provides coding agents across its desktop editor, CLI, and web or mobile surfaces. Agents can work on coding tasks for review; confirm current capabilities and usage limits on its official site.",
     audience: "Developers evaluating AI-assisted code editing.",
-    useCases: ["Working across files", "Asking questions about a codebase", "Iterating on code with an editor assistant"],
+    useCases: ["Editing code in the desktop editor", "Running coding agents from a terminal", "Delegating work to cloud agents"],
     limitations: "AI suggestions can be incorrect or incomplete, and capabilities or usage limits may vary by plan.",
     officialUrl: "https://cursor.com",
     sources: [{ label: "Official product page", url: "https://cursor.com" }],
@@ -68,7 +68,10 @@ const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
     useCases: ["Drafting and revising text", "Summarizing supplied material", "Exploring ideas and questions"],
     limitations: "Responses can contain errors; verify important claims and consider privacy before sharing sensitive material.",
     officialUrl: "https://claude.ai",
-    sources: [{ label: "Official product page", url: "https://claude.ai" }],
+    sources: [
+      { label: "Official product page", url: "https://claude.ai" },
+      { label: "Official product overview", url: "https://claude.com/product/overview" },
+    ],
   },
   {
     slug: "chatgpt",
@@ -81,7 +84,13 @@ const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
     useCases: ["Learning a new topic", "Generating and refining drafts", "Brainstorming and planning"],
     limitations: "Generated answers may be inaccurate or outdated; verify facts and review outputs before relying on them.",
     officialUrl: "https://chatgpt.com",
-    sources: [{ label: "Official product page", url: "https://chatgpt.com" }],
+    sources: [
+      { label: "Official product page", url: "https://chatgpt.com" },
+      {
+        label: "Official capabilities overview",
+        url: "https://help.openai.com/en/articles/9260256-chatgpt-capabilities-overview",
+      },
+    ],
   },
   {
     slug: "perplexity",
@@ -107,7 +116,13 @@ const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
     useCases: ["Exploring questions", "Drafting and editing", "Getting help with everyday tasks"],
     limitations: "Capabilities and connected services can differ by region or account; verify important responses independently.",
     officialUrl: "https://gemini.google.com",
-    sources: [{ label: "Official product page", url: "https://gemini.google.com" }],
+    sources: [
+      { label: "Official product page", url: "https://gemini.google.com" },
+      {
+        label: "Google Gemini product updates",
+        url: "https://blog.google/products-and-platforms/products/gemini/",
+      },
+    ],
   },
   {
     slug: "midjourney",
@@ -120,7 +135,13 @@ const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
     useCases: ["Exploring art direction", "Creating concept imagery", "Iterating on visual prompts"],
     limitations: "Generated images may need substantial editing; review usage terms and rights for your intended use.",
     officialUrl: "https://www.midjourney.com",
-    sources: [{ label: "Official product page", url: "https://www.midjourney.com" }],
+    sources: [
+      { label: "Official product page", url: "https://www.midjourney.com" },
+      {
+        label: "Official image-generation documentation",
+        url: "https://docs.midjourney.com/hc/en-us/articles/32199405667853-Version",
+      },
+    ],
   },
   {
     slug: "elevenlabs",
@@ -146,7 +167,13 @@ const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
     useCases: ["Creating first-draft designs", "Exploring visual variations", "Preparing social and presentation assets"],
     limitations: "Review generated assets for accuracy, brand fit, and applicable licensing before publishing.",
     officialUrl: "https://www.canva.com/magic/",
-    sources: [{ label: "Official product page", url: "https://www.canva.com/magic/" }],
+    sources: [
+      { label: "Official product page", url: "https://www.canva.com/magic/" },
+      {
+        label: "Canva Magic Studio announcement",
+        url: "https://www.canva.com/newsroom/news/magic-studio/",
+      },
+    ],
   },
   {
     slug: "zapier",
