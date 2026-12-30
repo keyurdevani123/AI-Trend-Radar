@@ -1,0 +1,118 @@
+AI TREND RADAR — PRODUCT A
+AI TOOL DISCOVERY PLATFORM
+Product specification and implementation plan | December 2026
+
+1. EXECUTIVE SUMMARY
+A searchable, curated directory of AI products with evidence-based discovery rankings, concise descriptions, and category filters. The value proposition is not simply listing tools: help users quickly decide which product is useful for their task and why it is getting attention.
+
+2. TARGET AUDIENCE AND JOBS TO BE DONE
+- Developers: find coding agents, model APIs, testing and automation tools.
+- Students: discover affordable study, research and writing tools.
+- Creators: find image, video, voice and editing tools.
+- Small business owners: find workflow, marketing and customer-support automation.
+Primary job: 'I need an AI tool for X; show credible options, trade-offs, pricing and source links in under two minutes.'
+
+3. POSITIONING
+Competes for attention with Product Hunt, Futurepedia and general search. Differentiate with verified facts, task-based search, visible source timestamps, and a clear distinction between 'new', 'popular' and 'fast-growing'. Avoid claims such as 'best' without evaluation criteria.
+
+4. MVP SCOPE (FIRST 3-4 WEEKS)
+- Home: new and trending tools, category chips, latest update timestamp.
+- Explore: search by name/use case, filter category, free/freemium/paid (only if verified).
+- Tool detail: description, audience, use cases, official link, pricing verification date, evidence/source links, last checked.
+- Tool submissions: public suggestion form with admin review; do not auto-publish.
+- Admin: approve, edit, merge duplicates, disable stale listings.
+- Responsive mobile-first design; basic SEO with indexable tool pages.
+Not in MVP: login, bookmarks, notifications, comparisons, payments, personalized AI chat, browser extension.
+
+5. DATA SOURCES AND COLLECTION
+- GitHub REST API: repository metadata, stars, forks, created/updated dates, topics, releases. Only label projects as 'AI tools' after curation; GitHub activity alone is not product adoption.
+- Hacker News official Firebase API: relevant stories and discussion activity. Use to identify candidates, not as proof of usage.
+- Product Hunt: explore API or permitted feeds subject to current access terms and quotas; manual curation is an acceptable fallback.
+- Official vendor websites/docs: canonical name, description, features, availability and pricing. Record source URL and checked_at.
+- Google Trends: optional later signal, only through compliant available access; not a prerequisite.
+Collection cadence: GitHub and HN every 6-12 hours, vendor facts weekly or on change, rankings daily. Store raw response snapshots only as permitted; maintain provenance and API usage compliance. Handle 429s with backoff and ETag/conditional requests where supported.
+
+6. TREND RANKING (MVP)
+Separate tabs:
+- New: recently discovered or launched, ordered by verified discovery date.
+- Popular: high engagement within a comparable source and period.
+- Rising: growth over a rolling 7-day window, only where historical samples exist.
+Suggested experimental score for Rising: 50% normalized 7-day growth + 30% normalized 7-day engagement + 20% freshness. Normalize within source and category, apply log scaling for outliers, and show a 'limited data' label when fewer than two snapshots exist. Never blend raw GitHub stars with HN points as if equivalent. Display explanation such as '+42 GitHub stars in 7 days' rather than an unexplained 89/100.
+
+7. AI ENRICHMENT
+Use an optional hosted model through a free-tier-compatible provider (e.g., Gemini API or Groq, subject to current limits) to produce 60-100-word plain-language summaries from official-source excerpts. Validate outputs against allowed fields; never fabricate pricing, capabilities, launch dates or benchmarks. Cache summaries in the database. Use templates instead of AI if quota is exhausted. Human-review summaries for featured tools.
+
+8. FREE/LOW-COST TECH STACK (NO AWS)
+- Frontend + API: Next.js (App Router), TypeScript, Tailwind CSS on Vercel.
+- Database: Supabase Postgres free tier or Neon Postgres free tier. Choose one, not both.
+- ORM: Drizzle or Prisma; database migrations checked into Git.
+- Scheduled collection: GitHub Actions cron running Python/Node scripts; optionally Vercel Cron if available on the chosen plan. Schedules are best-effort and must be idempotent.
+- Authentication: skip for MVP; add Supabase Auth later.
+- Analytics: Vercel Web Analytics if available, or privacy-aware alternatives.
+- Monitoring: GitHub Actions failure alerts, structured logs, optional Sentry free tier.
+- Optional AI: Gemini API or Groq with strict daily budget and caching.
+- Domain: optional custom domain, otherwise Vercel subdomain.
+Free plans have changing limits, sleeping databases, quotas, rate limits and commercial-use terms. Verify them before launch; never assume free means unlimited.
+
+9. SYSTEM FLOW
+Scheduled GitHub Action -> fetch approved sources -> validate and normalize -> upsert tools/sources/metric snapshots in Postgres -> calculate daily rankings -> optionally summarize new verified tools -> publish via Next.js server components/API routes -> browser.
+Do not run slow ingestion jobs inside interactive request handlers. Protect admin routes and scheduled ingestion secrets. Use server-side DB credentials only.
+
+10. SUGGESTED DATA MODEL
+Tools(id UUID, slug UNIQUE, name, canonical_url, category_id, short_description, pricing_model nullable, pricing_checked_at nullable, status, created_at, updated_at)
+Categories(id, slug UNIQUE, name)
+Sources(id, tool_id, source_type, external_id, source_url, observed_at, verified_at)
+MetricSnapshots(id, tool_id, source_id, captured_at, stars nullable, forks nullable, hn_points nullable, hn_comments nullable)
+Rankings(tool_id, period, rank_type, score nullable, evidence_json, calculated_at)
+Submissions(id, name, url, submitter_email nullable, status, submitted_at)
+AdminAudit(id, actor_id, action, entity_id, created_at)
+Add indexes on tools.slug, category_id, snapshots(source_id,captured_at), rankings(period,rank_type,score). Deduplicate by normalized canonical URL plus human review.
+
+11. API / PAGE CONTRACTS
+GET /                 Home discovery
+GET /explore?category=&q=&pricing=&sort=
+GET /tools/[slug]     SEO-friendly tool page
+POST /api/submissions  Rate-limited suggestion form
+GET /api/tools?category=&q=&cursor=  Paginated public read API (optional)
+POST /api/admin/approve  Authenticated admin only
+Internal ingestion writes use service credentials, never browser-exposed keys. Validate all inputs with Zod and cap pagination (e.g., 24-48 items/page).
+
+12. USER EXPERIENCE
+Homepage: headline, search, 6-8 categories, New/Rising/Popular tabs, cards with tool name, one-line use case, source-backed momentum label, official link. Tool detail: clear 'What it does', 'Best for', 'Limitations', 'Pricing checked', 'Why trending', source links, report-an-error action. Accessible contrast and keyboard navigation.
+
+13. QUALITY, SECURITY, LEGAL
+- Respect robots.txt where relevant, API terms, trademarks, copyright and attribution.
+- Do not copy full product descriptions or third-party reviews; summarize with attribution.
+- Sanitize external text; prevent stored XSS and prompt injection.
+- Rate-limit public forms and use bot protection if spam appears.
+- Privacy policy and contact address before public data collection.
+- Keep service-role keys and model API keys server-side; use least privilege.
+- Define clear sponsored-label policy; never sell organic ranking positions.
+
+14. BUSINESS MODEL AND VALIDATION
+Start free. Possible later revenue: clearly labeled sponsorships, affiliate links with disclosure, premium saved searches/alerts, developer-focused newsletter sponsorships. Suggested hypothetical paid-tier test: INR 149-299/month, only after interviews. Track: weekly active users, search-to-official-link click-through, 7-day return rate, submissions, tool-page engagement, source freshness. Initial experiment: 100-150 verified tools, 20-30 testers, 10 interviews, and at least 5 unsolicited return visits before building subscriptions. These are goals, not forecasts.
+
+15. FOUR-WEEK BUILD PLAN
+Week 1: repo, Next.js UI, Postgres schema, admin seed, 30 manually verified tools.
+Week 2: GitHub + HN connectors, snapshots, dedupe, error handling, ranking jobs.
+Week 3: search, filters, detail pages, source citations, optional cached summaries, SEO.
+Week 4: accessibility, monitoring, performance, security, 100+ verified entries, beta feedback.
+
+16. RISKS AND MITIGATIONS
+- Directory commoditization: focus on use-case fit and verified changes.
+- Poor data quality: human review and visible timestamps.
+- API access restrictions: maintain manual curation and alternate permitted sources.
+- Rankings biased toward open source: label coverage; don't claim cross-platform completeness.
+- Free-tier exhaustion: daily job caps, cache, pagination, no per-view AI calls.
+- SEO cold start: publish useful comparison/explainer content only when grounded.
+
+17. FIRST ACTIONS
+Build a clickable homepage and 10 tool pages; interview five developers and five creators; ask what they currently use and whether they would return weekly. Then implement one reliable connector before adding more.
+
+18. RELEASE CHECKLIST
+[ ] Source permissions checked  [ ] Admin routes secured  [ ] No keys in frontend
+[ ] Links verified  [ ] Pricing timestamped  [ ] Rankings explainable
+[ ] Mobile and accessibility tested  [ ] Jobs idempotent and monitored
+[ ] Privacy/contact pages  [ ] Analytics consent as applicable
+
+NOTE: Vendor plans, quotas and pricing change. Confirm current documentation before implementation. All timelines, scores and pricing suggestions are illustrative planning assumptions.
