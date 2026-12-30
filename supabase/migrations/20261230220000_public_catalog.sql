@@ -23,14 +23,7 @@ create table if not exists public.tools (
   editorial_checked_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  search_document tsvector generated always as (
-    setweight(to_tsvector('english', coalesce(name, '')), 'A') ||
-    setweight(to_tsvector('english', coalesce(one_liner, '')), 'A') ||
-    setweight(to_tsvector('english', coalesce(description, '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(audience, '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(array_to_string(use_cases, ' '), '')), 'B') ||
-    setweight(to_tsvector('english', coalesce(limitations, '')), 'C')
-  ) stored
+  search_document tsvector not null default ''::tsvector
 );
 
 create index if not exists tools_published_category_created_idx
@@ -109,21 +102,29 @@ create table if not exists public.admin_audit (
 create index if not exists admin_audit_entity_idx
   on public.admin_audit (entity_type, entity_id, created_at desc);
 
-create or replace function public.set_catalog_tool_updated_at()
+create or replace function public.set_catalog_tool_fields()
 returns trigger
 language plpgsql
 set search_path = public, pg_temp
 as $$
 begin
   new.updated_at = now();
+  new.search_document :=
+    setweight(to_tsvector('english'::regconfig, coalesce(new.name, '')), 'A') ||
+    setweight(to_tsvector('english'::regconfig, coalesce(new.one_liner, '')), 'A') ||
+    setweight(to_tsvector('english'::regconfig, coalesce(new.description, '')), 'B') ||
+    setweight(to_tsvector('english'::regconfig, coalesce(new.audience, '')), 'B') ||
+    setweight(to_tsvector('english'::regconfig, coalesce(array_to_string(new.use_cases, ' '), '')), 'B') ||
+    setweight(to_tsvector('english'::regconfig, coalesce(new.limitations, '')), 'C');
   return new;
 end;
 $$;
 
 drop trigger if exists tools_set_updated_at on public.tools;
-create trigger tools_set_updated_at
-before update on public.tools
-for each row execute function public.set_catalog_tool_updated_at();
+drop trigger if exists tools_set_fields on public.tools;
+create trigger tools_set_fields
+before insert or update on public.tools
+for each row execute function public.set_catalog_tool_fields();
 
 alter table public.categories enable row level security;
 alter table public.tools enable row level security;
