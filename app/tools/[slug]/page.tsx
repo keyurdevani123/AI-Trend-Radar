@@ -1,23 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getToolBySlug, tools } from "@/lib/catalog";
+import { DirectoryNotice } from "@/components/DirectoryNotice";
+import { getDirectory } from "@/lib/server/directory";
 
-export function generateStaticParams() {
-  return tools.map((tool) => ({ slug: tool.slug }));
-}
+export const revalidate = 300;
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+type ToolParams = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: ToolParams): Promise<Metadata> {
   const { slug } = await params;
-  const tool = getToolBySlug(slug);
+  const directory = await getDirectory();
+  if (directory.status === "error") return {};
+  const tool = directory.tools.find((item) => item.slug === slug);
   if (!tool) return {};
+
   return {
-    title: `${tool.name}: use cases, fit, and limitations`,
-    description: `${tool.oneLiner} See who it may suit, practical use cases, limitations, and the official source.`,
+    title: `${tool.name}: use cases, evidence, and pricing status`,
+    description: `${tool.oneLiner} Review fit, limitations, source links, and the date pricing was last checked.`,
     alternates: { canonical: `/tools/${tool.slug}` },
     openGraph: {
       title: `${tool.name} — AI Trend Radar`,
@@ -27,9 +27,30 @@ export async function generateMetadata({
   };
 }
 
-export default async function ToolPage({ params }: { params: Promise<{ slug: string }> }) {
+function displayDate(value: string): string {
+  return new Date(value).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+export default async function ToolPage({ params }: ToolParams) {
   const { slug } = await params;
-  const tool = getToolBySlug(slug);
+  const directory = await getDirectory();
+  if (directory.status === "error") {
+    return (
+      <main id="main" className="page-main">
+        <section className="page-intro">
+          <p className="eyebrow eyebrow-dark">DIRECTORY UNAVAILABLE</p>
+          <h1>We couldn’t load this listing.</h1>
+          <p>{directory.message}</p>
+        </section>
+      </main>
+    );
+  }
+  const tool = directory.tools.find((item) => item.slug === slug);
   if (!tool) notFound();
 
   const jsonLd = {
@@ -43,19 +64,23 @@ export default async function ToolPage({ params }: { params: Promise<{ slug: str
 
   return (
     <main id="main" className="page-main detail-page">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <DirectoryNotice mode={directory.mode} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
       <div className="detail-topline">
         <Link href="/explore" className="back-link"><span aria-hidden="true">←</span> Explore tools</Link>
         <span className="category-label">{tool.category}</span>
       </div>
       <section className="detail-hero">
-        <p className="eyebrow eyebrow-dark">TOOL FIELD NOTE</p>
+        <p className="eyebrow eyebrow-dark">EDITORIAL TOOL PROFILE</p>
         <h1>{tool.name}</h1>
         <p className="detail-lede">{tool.oneLiner}</p>
         <a className="button button-primary" href={tool.officialUrl} target="_blank" rel="noopener noreferrer">
           Visit official website <span aria-hidden="true">↗</span>
         </a>
-        <p className="source-disclaimer">Opens the provider’s site. Features, access, and pricing may change.</p>
+        <p className="source-disclaimer">Opens an external provider site. We do not imply endorsement or guarantee current availability.</p>
       </section>
 
       <div className="detail-layout">
@@ -69,35 +94,63 @@ export default async function ToolPage({ params }: { params: Promise<{ slug: str
             <p className="eyebrow eyebrow-dark">PRACTICAL FIT</p>
             <h2>Who it may suit</h2>
             <p>{tool.audience}</p>
-            <h3>Use cases to explore</h3>
+            <h3>Tasks to evaluate</h3>
             <ul className="use-case-list">{tool.useCases.map((useCase) => <li key={useCase}>{useCase}</li>)}</ul>
           </section>
           <section className="detail-block limitation-block">
-            <p className="eyebrow eyebrow-dark">BEFORE YOU CHOOSE</p>
-            <h2>Limitations to keep in mind</h2>
+            <p className="eyebrow eyebrow-dark">TRADE-OFFS</p>
+            <h2>Limitations to check</h2>
             <p>{tool.limitations}</p>
           </section>
         </div>
         <aside className="detail-aside">
           <div className="aside-card">
-            <span className="aside-icon" aria-hidden="true">↗</span>
-            <h2>Pricing & availability</h2>
-            <p>Not independently verified here. Check the provider’s current pricing and regional availability.</p>
-            <a href={tool.officialUrl} target="_blank" rel="noopener noreferrer">Check official site <span aria-hidden="true">↗</span></a>
+            <span className="aside-icon" aria-hidden="true">₹</span>
+            <h2>Pricing status</h2>
+            {tool.pricing ? (
+              <>
+                <p><strong>{tool.pricing.label}</strong>{tool.pricing.amount !== null && tool.pricing.currency
+                  ? ` · ${new Intl.NumberFormat("en-IN", { style: "currency", currency: tool.pricing.currency, maximumFractionDigits: 2 }).format(tool.pricing.amount)}${tool.pricing.period ? `/${tool.pricing.period}` : ""}`
+                  : ""}</p>
+                <p>Checked {displayDate(tool.pricing.checkedAt)} · valid through {displayDate(tool.pricing.validUntil)}.</p>
+                <a href={tool.pricing.sourceUrl} target="_blank" rel="noopener noreferrer">Pricing evidence ↗</a>
+              </>
+            ) : (
+              <>
+                <p>No current, dated pricing fact is stored. Check the provider’s pricing page for current plans, taxes, and regional availability.</p>
+                <a href={tool.officialUrl} target="_blank" rel="noopener noreferrer">Check provider site ↗</a>
+              </>
+            )}
           </div>
           <div className="aside-card source-card">
-            <p className="eyebrow eyebrow-dark">SOURCES</p>
-            <h2>Start with the source</h2>
-            <ul>
-              {tool.sources.map((source) => (
-                <li key={source.url}>
-                  <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label} <span aria-hidden="true">↗</span></a>
-                </li>
-              ))}
-            </ul>
-            <p className="source-note">This directory links to official sources and does not claim independent verification of current features or pricing.</p>
+            <p className="eyebrow eyebrow-dark">EVIDENCE</p>
+            <h2>Sources & review dates</h2>
+            {tool.sources.length > 0 ? (
+              <ul>
+                {tool.sources.map((source) => (
+                  <li key={`${source.url}-${source.label}`}>
+                    <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label} <span aria-hidden="true">↗</span></a>
+                    <p className="source-check">
+                      {source.verifiedAt ? `Checked ${displayDate(source.verifiedAt)}` : "Not independently checked"}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No source record has been added yet. Use the official website link above as a starting point.</p>
+            )}
+            <p className="source-note">
+              {tool.lastVerifiedAt
+                ? `Latest recorded review: ${displayDate(tool.lastVerifiedAt)}.`
+                : "No dated editorial or source verification is recorded for this listing."}
+            </p>
           </div>
-          <Link href="/suggest" className="report-link">Suggest an update <span aria-hidden="true">→</span></Link>
+          <Link
+            href={`/suggest?tool=${encodeURIComponent(tool.name)}&url=${encodeURIComponent(tool.officialUrl)}`}
+            className="report-link"
+          >
+            Suggest a correction <span aria-hidden="true">→</span>
+          </Link>
         </aside>
       </div>
     </main>

@@ -91,11 +91,12 @@ function rankWindows(windows: ToolWindow[], now: number, type: "popular" | "risi
       results.push(...cohort.map((window) => limitedTrendData(window)));
       continue;
     }
-    const changes = cohort.map(({ earlier, latest }) => Math.max(0, latest.value - earlier!.value));
-    const growthRates = cohort.map(({ earlier, latest }) =>
-      Math.max(0, latest.value - earlier!.value) / Math.max(earlier!.value, 1),
+    const changes = cohort.map(({ earlier, latest }) => latest.value - earlier!.value);
+    const positiveChanges = changes.map((change) => Math.max(0, change));
+    const growthRates = cohort.map(({ earlier }, index) =>
+      positiveChanges[index] / Math.max(earlier!.value, 1),
     );
-    const engagementScores = normalizeLog(changes);
+    const engagementScores = normalizeLog(positiveChanges);
     const growthScores = normalizeLog(growthRates);
     const freshnessScores = normalizeLog(
       cohort.map(({ latest }) => Math.max(0, 7 - (now - Date.parse(latest.capturedAt)) / DAY_MS)),

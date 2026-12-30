@@ -1,4 +1,18 @@
+export type PricingModel = "free" | "freemium" | "paid" | "usage_based" | "contact_sales";
+
+export type PricingEvidence = {
+  model: PricingModel;
+  label: string;
+  amount: number | null;
+  currency: string | null;
+  period: string | null;
+  checkedAt: string;
+  validUntil: string;
+  sourceUrl: string;
+};
+
 export type Tool = {
+  id?: string;
   slug: string;
   name: string;
   category: string;
@@ -8,13 +22,15 @@ export type Tool = {
   useCases: string[];
   limitations: string;
   officialUrl: string;
-  sources: { label: string; url: string }[];
+  sources: { label: string; url: string; verifiedAt?: string | null }[];
+  pricing: PricingEvidence | null;
+  lastVerifiedAt: string | null;
   addedAt: string;
 };
 
 export const catalogUpdatedAt = "2026-12-16";
 
-const catalogEntries: Omit<Tool, "addedAt">[] = [
+const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
   {
     slug: "github-copilot",
     name: "GitHub Copilot",
@@ -150,6 +166,8 @@ const catalogEntries: Omit<Tool, "addedAt">[] = [
 export const tools: Tool[] = catalogEntries.map((tool) => ({
   ...tool,
   addedAt: catalogUpdatedAt,
+  pricing: null,
+  lastVerifiedAt: null,
 }));
 
 export const categories = [...new Set(tools.map((tool) => tool.category))];
@@ -161,14 +179,16 @@ export function getToolBySlug(slug: string): Tool | undefined {
 export function filterTools({
   query = "",
   category = "",
+  items = tools,
 }: {
   query?: string;
   category?: string;
+  items?: Tool[];
 }): Tool[] {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const normalizedCategory = category.trim().toLocaleLowerCase();
 
-  return tools.filter((tool) => {
+  return items.filter((tool) => {
     const matchesCategory =
       !normalizedCategory || tool.category.toLocaleLowerCase() === normalizedCategory;
     const searchableText = [

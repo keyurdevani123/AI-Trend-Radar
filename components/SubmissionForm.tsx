@@ -4,7 +4,13 @@ import { FormEvent, useState } from "react";
 
 type SubmitState = { kind: "idle" | "sending" | "success" | "error"; message: string };
 
-export function SubmissionForm() {
+export function SubmissionForm({
+  initialName = "",
+  initialUrl = "",
+}: {
+  initialName?: string;
+  initialUrl?: string;
+}) {
   const [state, setState] = useState<SubmitState>({ kind: "idle", message: "" });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -40,11 +46,11 @@ export function SubmissionForm() {
     <form className="submission-form" onSubmit={handleSubmit}>
       <label>
         Tool name
-        <input name="name" required maxLength={100} placeholder="e.g. Example AI" />
+        <input name="name" required maxLength={100} placeholder="e.g. Example AI" defaultValue={initialName} />
       </label>
       <label>
         Official website
-        <input name="url" type="url" required maxLength={500} placeholder="https://…" />
+        <input name="url" type="url" required maxLength={500} placeholder="https://…" defaultValue={initialUrl} />
       </label>
       <label>
         What is useful about it?

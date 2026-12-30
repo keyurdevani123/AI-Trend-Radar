@@ -45,3 +45,15 @@ test("a single or stale snapshot is returned as limited data without a score", (
   assert.equal(staleTrends.rising[0].limitedData, true);
   assert.equal(staleTrends.rising[0].score, null);
 });
+
+test("preserves a negative observed change instead of presenting it as growth", () => {
+  const decreasing = [
+    { toolId: "a", toolName: "A", source: "github:stars", category: "coding", capturedAt: "2026-12-09T00:00:00.000Z", value: 30 },
+    { toolId: "a", toolName: "A", source: "github:stars", category: "coding", capturedAt: "2026-12-16T00:00:00.000Z", value: 20 },
+    { toolId: "b", toolName: "B", source: "github:stars", category: "coding", capturedAt: "2026-12-09T00:00:00.000Z", value: 20 },
+    { toolId: "b", toolName: "B", source: "github:stars", category: "coding", capturedAt: "2026-12-16T00:00:00.000Z", value: 10 },
+  ];
+  const trends = calculateTrends(decreasing, now);
+  assert.equal(trends.popular.find((result) => result.toolId === "a")?.change, -10);
+  assert.equal(trends.rising.find((result) => result.toolId === "a")?.change, -10);
+});

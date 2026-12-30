@@ -7,7 +7,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function SuggestPage() {
+export default async function SuggestPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tool?: string; url?: string }>;
+}) {
+  const params = await searchParams;
   return (
     <main id="main" className="page-main suggest-page">
       <section className="page-intro suggest-intro">
@@ -26,7 +31,10 @@ export default function SuggestPage() {
           </ul>
           <p>We don’t accept paid placement for organic rankings.</p>
         </div>
-        <SubmissionForm />
+        <SubmissionForm
+          initialName={params.tool?.slice(0, 100)}
+          initialUrl={params.url?.slice(0, 500)}
+        />
       </section>
     </main>
   );
