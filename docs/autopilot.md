@@ -49,7 +49,9 @@ Confidence is the model's own estimate. It is only one of several checks because
 | --- | --- |
 | GitHub search | 16 requests |
 | GitHub repository data | 1 request per 40 repositories |
-| AI | At most 40 requests, spaced 6.5 seconds apart |
-| GitHub Actions | A few minutes, 25 at most |
+| AI (Groq) | At most 40 requests or 18 minutes, paced to the free 8,000 tokens a minute |
+| GitHub Actions | Up to about 25 minutes, 30 at most |
 
-When an AI quota ends, the backup provider takes over; when both end, candidates wait for the next run. Free quotas change, so check your limits in the provider's console. If a model is retired, set the Actions variable `GEMINI_MODEL` or `GROQ_MODEL`; no code change is needed.
+`openai/gpt-oss-120b` does the writing. `openai/gpt-oss-20b` takes over when the main model's daily quota ends, Groq retires it, or it is failing; after an outage the main model is tried again two minutes later. Both must pass the same checks. When neither can answer, candidates wait for the next run.
+
+Free quotas change, so check [your limits](https://console.groq.com/settings/limits). If a model is retired, set the Actions variable `GROQ_MODEL` or `GROQ_FALLBACK_MODEL`; no code change is needed. A replacement must support strict structured outputs.

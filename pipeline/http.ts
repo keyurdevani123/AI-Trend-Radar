@@ -3,26 +3,25 @@ export type Fetch = typeof fetch;
 export class HttpError extends Error {
   readonly status: number;
   readonly detail: string;
-  readonly retryAfterMs: number;
 
-  constructor(status: number, path: string, detail: string, retryAfterMs = 0) {
+  constructor(status: number, path: string, detail: string) {
     super(`Request failed (${status}) for ${path}${detail ? `: ${detail}` : ""}`);
     this.status = status;
     this.detail = detail;
-    this.retryAfterMs = retryAfterMs;
   }
 }
 
-const MAX_WAIT_MS = 60_000;
+/** Longer waits mean a daily or hourly quota is gone, so the caller is told at once instead of stalling the run. */
+const MAX_WAIT_MS = 90_000;
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function waitTime(response: Response, attempt: number): number {
   const retryAfter = Number(response.headers.get("retry-after"));
-  if (retryAfter > 0) return Math.min(retryAfter * 1000, MAX_WAIT_MS);
+  if (retryAfter > 0) return retryAfter * 1000;
   const resetAt = Number(response.headers.get("x-ratelimit-reset"));
   if (response.headers.get("x-ratelimit-remaining") === "0" && resetAt > 0) {
-    return Math.min(Math.max(resetAt * 1000 - Date.now(), 1000), MAX_WAIT_MS);
+    return Math.max(resetAt * 1000 - Date.now(), 1000);
   }
   return 1000 * 2 ** attempt;
 }
@@ -48,9 +47,9 @@ export async function request(
       (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0");
     const retryable = rateLimited || [502, 503, 504].includes(response.status);
     const delay = waitTime(response, attempt);
-    if (!retryable || attempt >= retries) {
+    if (!retryable || attempt >= retries || delay > MAX_WAIT_MS) {
       const detail = (await response.text().catch(() => "")).slice(0, 300);
-      throw new HttpError(response.status, new URL(url).pathname, detail, delay);
+      throw new HttpError(response.status, new URL(url).pathname, detail);
     }
     await response.body?.cancel();
     await sleep(delay);

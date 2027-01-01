@@ -75,7 +75,7 @@ export function AdminAutopilot({ token, data, published, onChanged }: {
       {lastRun?.stats.aiConfigured === false && (
         <p className="admin-notice">
           <strong>No AI key is connected.</strong> Only well-known projects are published, with basic text, and {lastRun.stats.waitingForAi ?? 0} are
-          waiting. Add <code>GEMINI_API_KEY</code> or <code>GROQ_API_KEY</code> to your GitHub Actions secrets.
+          waiting. Add <code>GROQ_API_KEY</code> to your GitHub Actions secrets.
         </p>
       )}
       <p className="admin-message" role="status">{message}</p>

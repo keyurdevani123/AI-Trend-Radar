@@ -28,6 +28,23 @@ export const SEARCH_TOPICS = [
   "text-to-image",
 ];
 
+/**
+ * Groq's free plan allows each of these models 10 requests and 8,000 tokens a minute, and 100 requests and
+ * 200,000 tokens a day. Source: console.groq.com/docs/rate-limits, checked 2027-01-01.
+ */
+export const AI = {
+  url: "https://api.groq.com/openai/v1/chat/completions",
+  model: "openai/gpt-oss-120b",
+  fallbackModel: "openai/gpt-oss-20b",
+  intervalMs: 6500,
+  /** Source, instructions, schema, and output together must stay below 8,000 tokens. */
+  maxSourceTokens: 2200,
+  maxOutputTokens: 2000,
+  schemaTokens: 400,
+  /** How long a model rests after an outage before it is tried again. */
+  cooldownMs: 2 * 60_000,
+} as const;
+
 export const LIMITS = {
   searchPageSize: 50,
   /** Established repositories are read one page deeper on each run, then the cycle restarts. */
@@ -35,6 +52,8 @@ export const LIMITS = {
   freshWindowDays: 90,
   inactiveAfterDays: 180,
   aiCallsPerRun: 40,
+  /** Leaves time for the other stages before GitHub's 30-minute job limit. */
+  aiMinutesPerRun: 18,
   submissionsPerRun: 20,
   /** A candidate the AI could not process is held for the owner after this many tries. */
   maxAttempts: 3,

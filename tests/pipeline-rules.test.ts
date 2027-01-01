@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createWriter, providersFromEnv } from "../pipeline/ai.ts";
+import { aiFromEnv, clipToTokens, createWriter, estimateTokens, parseDuration } from "../pipeline/ai.ts";
+import { AI } from "../pipeline/config.ts";
 import { cleanMarkdown, createGitHub, fromRest, repositoryNameFromUrl } from "../pipeline/github.ts";
-import { findProblems, isClearTemplate, openSourceLicense, repositorySource, templateProfile } from "../pipeline/profile.ts";
+import { findProblems, isClearTemplate, openSourceLicense, repositorySource, SYSTEM_PROMPT, templateProfile } from "../pipeline/profile.ts";
 import { assessRepository, officialWebsite } from "../pipeline/rules.ts";
 import { isPublicUrl, readWebsite } from "../pipeline/website.ts";
 import { answer, NOW, publicDns, README, repository } from "./helpers/fakes.ts";
@@ -65,32 +66,96 @@ test("the template quotes maintainers and only claims free use for known licence
 const reply = (content: unknown) => Response.json({ choices: [{ message: { content: JSON.stringify(content) } }] });
 const source = `${README}\n`;
 
-test("the AI client corrects one bad answer and switches provider when a quota ends", async () => {
-  const requests: { host: string; body: any }[] = [];
-  const providers = providersFromEnv({ GEMINI_API_KEY: "g", GROQ_API_KEY: "q" });
-  assert.deepEqual(providers.map((provider) => provider.name), ["gemini", "groq"]);
-  const writer = createWriter(providers, {
-    maxCalls: 10, intervalMs: 0,
-    fetchImpl: (async (input: string, init: RequestInit) => {
-      const host = new URL(input).hostname;
-      requests.push({ host, body: JSON.parse(String(init.body)) });
-      if (host.includes("google")) return new Response("quota", { status: 400 });
-      return reply(requests.length === 2 ? answer({ limitations: "Needs 99 GB of memory to run well." }) : answer());
+/** A writer on a simulated clock, so waits are recorded instead of slept through. */
+function groq(respond: (body: any, call: number) => Response, options: { maxCalls?: number; maxMinutes?: number } = {}) {
+  let now = 0;
+  const bodies: any[] = [];
+  const waits: number[] = [];
+  const writer = createWriter(aiFromEnv({ GROQ_API_KEY: "q" }), {
+    ...options,
+    clock: () => now,
+    wait: async (ms) => { waits.push(ms); now += ms; },
+    fetchImpl: (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return respond(bodies.at(-1), bodies.length);
     }) as typeof fetch,
   });
-  const result = await writer.describe(source);
-  assert.equal(result.status, "ok");
-  assert.deepEqual(requests.map((item) => item.host.includes("groq")), [false, true, true]);
-  assert.match(requests[2].body.messages.at(-1).content, /number 99/);
-  assert.equal(writer.warnings.length, 1);
+  return { writer, bodies, waits, models: () => bodies.map((body) => body.model), advance: (ms: number) => { now += ms; } };
+}
+const MAIN = "openai/gpt-oss-120b";
+const FALLBACK = "openai/gpt-oss-20b";
+const quotaGone = () => new Response("daily limit", { status: 429, headers: { "retry-after": "3000" } });
+
+test("the AI client uses the 120B model first and can be reconfigured", () => {
+  assert.deepEqual(aiFromEnv({ GROQ_API_KEY: " q ", GROQ_MODEL: "" }), { key: "q", models: [MAIN, FALLBACK] });
+  assert.deepEqual(aiFromEnv({ GROQ_MODEL: FALLBACK }).models, [FALLBACK]);
+  assert.equal(createWriter(aiFromEnv({})).configured, false);
 });
 
-test("the AI client reports unavailable once its call budget is spent", async () => {
-  const writer = createWriter(providersFromEnv({ GROQ_API_KEY: "q" }), {
-    maxCalls: 1, intervalMs: 0, fetchImpl: (async () => reply(answer())) as typeof fetch,
-  });
-  assert.equal((await writer.describe(source)).status, "ok");
-  assert.equal((await writer.describe(source)).status, "unavailable");
+test("the AI client corrects one bad answer with the exact problem", async () => {
+  const ai = groq((_body, call) => reply(call === 1 ? answer({ limitations: "Needs 99 GB of memory to run well." }) : answer()));
+  assert.equal((await ai.writer.describe(source)).status, "ok");
+  assert.match(ai.bodies[1].messages.at(-1).content, /number 99/);
+  assert.deepEqual(ai.models(), [MAIN, MAIN]);
+});
+
+test("the fallback model takes over for good when the main quota ends", async () => {
+  const ai = groq((body) => (body.model === MAIN ? quotaGone() : reply(answer())));
+  const first = await ai.writer.describe(source);
+  assert.equal(first.status === "ok" && first.model, FALLBACK);
+  ai.advance(600_000);
+  await ai.writer.describe(source);
+  assert.deepEqual(ai.models(), [MAIN, FALLBACK, FALLBACK]);
+  assert.deepEqual(ai.writer.warnings, [`${MAIN}: free quota used up for now`]);
+});
+
+test("the main model returns after an outage, and a rejected key stops everything", async () => {
+  const outage = groq((_body, call) => (call === 1 ? new Response("down", { status: 500 }) : reply(answer())));
+  await outage.writer.describe(source);
+  outage.advance(121_000);
+  await outage.writer.describe(source);
+  assert.deepEqual(outage.models(), [MAIN, FALLBACK, MAIN]);
+
+  const badKey = groq(() => new Response("invalid key", { status: 401 }));
+  assert.equal((await badKey.writer.describe(source)).status, "unavailable");
+  assert.equal(badKey.bodies.length, 1);
+});
+
+test("the AI client waits for the token allowance and stops at its budgets", async () => {
+  const headers = { "x-ratelimit-remaining-tokens": "3000", "x-ratelimit-reset-tokens": "37.5s" };
+  const paced = groq(() => Response.json({ choices: [{ message: { content: JSON.stringify(answer()) } }] }, { headers }));
+  await paced.writer.describe(source);
+  await paced.writer.describe(source);
+  assert.deepEqual(paced.waits, [37_500]);
+
+  const few = groq(() => reply(answer()), { maxCalls: 1 });
+  assert.equal((await few.writer.describe(source)).status, "ok");
+  assert.equal((await few.writer.describe(source)).status, "unavailable");
+
+  const brief = groq(() => reply(answer()), { maxMinutes: 1 });
+  await brief.writer.describe(source);
+  brief.advance(61_000);
+  assert.equal((await brief.writer.describe(source)).status, "unavailable");
+});
+
+test("one unusable page does not take a model out of service", async () => {
+  const ai = groq((_body, call) => (call <= 2 ? new Response("too large", { status: 413 }) : reply(answer())));
+  assert.equal((await ai.writer.describe(source)).status, "invalid");
+  assert.equal((await ai.writer.describe(source)).status, "ok");
+  assert.deepEqual(ai.models(), [MAIN, MAIN, MAIN]);
+});
+
+test("every request fits in the free per-minute allowance, in any language", () => {
+  for (const text of ["word ".repeat(5000), "\u6587".repeat(6000), "mixed \u6587\u5b57 ".repeat(900)]) {
+    const clipped = clipToTokens(text, AI.maxSourceTokens);
+    assert.ok(text.startsWith(clipped) && clipped.length > 1000);
+    assert.ok(estimateTokens(clipped) <= AI.maxSourceTokens);
+  }
+  // The correction round also carries the previous answer, which is at most maxOutputTokens long.
+  assert.ok(AI.maxSourceTokens + AI.schemaTokens + estimateTokens(SYSTEM_PROMPT) + AI.maxOutputTokens < 8000 - 1000);
+  assert.equal(parseDuration("2m59.56s"), 179_560);
+  assert.equal(parseDuration("120ms"), 120);
+  assert.equal(parseDuration(null), 0);
 });
 
 test("submitted websites can never point at private networks", async () => {
