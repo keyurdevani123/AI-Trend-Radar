@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { aiFromEnv, clipToTokens, createWriter, estimateTokens, parseDuration } from "../pipeline/ai.ts";
-import { AI } from "../pipeline/config.ts";
+import { AI, openSourceLicense } from "../pipeline/config.ts";
 import { cleanMarkdown, createGitHub, fromRest, repositoryNameFromUrl } from "../pipeline/github.ts";
-import { findProblems, isClearTemplate, openSourceLicense, repositorySource, SYSTEM_PROMPT, templateProfile } from "../pipeline/profile.ts";
+import { type AiAnswer, findProblems, isClearTemplate, repositorySource, settleCategory, SYSTEM_PROMPT, templateProfile } from "../pipeline/profile.ts";
 import { assessRepository, officialWebsite } from "../pipeline/rules.ts";
 import { isPublicUrl, readWebsite } from "../pipeline/website.ts";
 import { answer, NOW, publicDns, README, repository } from "./helpers/fakes.ts";
@@ -226,4 +226,22 @@ test("without AI, only a plain one-liner with one obvious category may publish",
   assert.equal(clear("LocalAI is the open-source AI engine for everyone to use.", ["video", "tts"]), false);
   assert.equal(clear("The world's most flexible commerce platform for agents."), false);
   assert.equal(clear("AI platform with RAG search, voice chat and video editing in one app."), false);
+});
+
+test("the stated job corrects an overused category", () => {
+  const settle = (job: string, category: AiAnswer["category"] = "ai-agents") => settleCategory({ job, category });
+  assert.equal(settle("convert business questions into SQL and dashboards"), "data-analytics");
+  assert.equal(settle("remake viral social videos"), "video");
+  assert.equal(settle("handle conversations and automate tasks"), "ai-agents");
+  assert.equal(settle("turn videos into code"), "ai-agents");
+  assert.equal(settle("control a computer and write code", "automation"), "automation");
+});
+
+test("quotes may differ in spacing and final punctuation, but not in words", () => {
+  const page = `${README} It is <b>a home for documents</b> : private and fast, built to run offline.`;
+  const check = (quote: string) => findProblems(answer({ evidence: ["DocChat is a desktop app for private document chat.", quote] }), page);
+  assert.deepEqual(check("private and fast, built to run offline..."), []);
+  assert.deepEqual(check("a home for documents</b>: private and fast"), []);
+  assert.match(check("private and quick, built to run offline").join(), /2 quotes/);
+  assert.equal(cleanMarkdown("[a home](https://x.test) , and <b>more</b> ."), "a home, and more.");
 });

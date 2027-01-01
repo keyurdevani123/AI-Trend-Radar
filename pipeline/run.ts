@@ -7,7 +7,8 @@ import { discover } from "./discover.ts";
 import type { GitHub } from "./github.ts";
 import { HttpError, type Fetch } from "./http.ts";
 import { housekeeping, recordMetrics } from "./maintain.ts";
-import { reviewCandidates, upgradeTemplates } from "./review.ts";
+import { reviewCandidates } from "./review.ts";
+import { rewriteEntries } from "./rewrite.ts";
 import { prepareSubmissions } from "./submissions.ts";
 import type { Resolve } from "./website.ts";
 
@@ -52,7 +53,7 @@ export async function runPipeline(options: {
     ["Metrics", recordMetrics],
     ["Discovery", discover],
     ...(settings.enabled
-      ? [["Suggestions", prepareSubmissions], ["Review", reviewCandidates], ["Upgrades", upgradeTemplates]] as [string, (context: Context) => Promise<void>][]
+      ? [["Suggestions", prepareSubmissions], ["Rewrites", rewriteEntries], ["Review", reviewCandidates]] as [string, (context: Context) => Promise<void>][]
       : []),
     ["Housekeeping", housekeeping],
   ];

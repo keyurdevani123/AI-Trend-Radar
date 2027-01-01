@@ -2,6 +2,7 @@ import type { Tool } from "./catalog.ts";
 
 /** What a result card shows plus a compact keyword list, so the page does not ship every description. */
 export type ToolSummary = Pick<Tool, "slug" | "name" | "category" | "oneLiner" | "useCases" | "pricing" | "signals" | "addedAt"> & {
+  repo: Omit<NonNullable<Tool["repo"]>, "topics"> | null;
   keywords: string;
 };
 
@@ -35,10 +36,12 @@ const terms = (value: string) => [...new Set(words(value).filter((word) => !STOP
 const GROUPS = SYNONYMS.map((group) => new Set(group.map(stem)));
 
 export function summarize(tool: Tool): ToolSummary {
-  const { slug, name, category, oneLiner, useCases, pricing, signals, addedAt } = tool;
+  const { slug, name, category, oneLiner, useCases, pricing, signals, addedAt, repo } = tool;
   const shown = new Set(terms([name, category, oneLiner, ...useCases].join(" ")));
-  const keywords = terms(`${tool.description} ${tool.audience}`).filter((term) => !shown.has(term)).join(" ");
-  return { slug, name, category, oneLiner, useCases, pricing, signals, addedAt, keywords };
+  const keywords = terms(`${tool.description} ${tool.audience} ${repo?.topics.join(" ") ?? ""} ${repo?.language ?? ""}`).filter((term) => !shown.has(term)).join(" ");
+  return { slug, name, category, oneLiner, useCases, pricing, signals, addedAt, keywords,
+    repo: repo && { language: repo.language, license: repo.license, createdAt: repo.createdAt },
+  };
 }
 
 function fieldScore(term: string, fields: { terms: string[]; weight: number }[], allowPrefix = true): number {
@@ -77,10 +80,42 @@ export function searchTools<T extends ToolSummary>(tools: T[], query: string): T
         if (direct || related) matched += 1;
         score += direct || related;
       }
-      return { tool, score: matched >= needed ? score : 0 };
+      return { tool, matched, score: matched >= needed ? score : 0 };
     })
     .filter((result) => result.score > 0)
     .sort((left, right) => right.score - left.score || (right.tool.signals?.stars ?? 0) - (left.tool.signals?.stars ?? 0));
-  // A weak echo of the query next to a strong match is noise, not a result.
-  return results.filter((result) => result.score >= results[0].score * 0.2).map((result) => result.tool);
+  // Next to a strong match, a tool that covers less of the request or only echoes it weakly is noise.
+  const covered = Math.max(0, ...results.map((result) => result.matched));
+  return results
+    .filter((result) => result.matched === covered && result.score >= results[0].score * 0.35)
+    .map((result) => result.tool);
+}
+
+export type ExploreFilters = Record<"q" | "category" | "pricing" | "sort" | "open" | "active" | "saved", string>;
+export const NO_FILTERS: ExploreFilters = { q: "", category: "", pricing: "", sort: "", open: "", active: "", saved: "" };
+
+const ACTIVE_DAYS = 30;
+const stars = (tool: ToolSummary) => tool.signals?.stars ?? -1;
+const SORTS: Record<string, (left: ToolSummary, right: ToolSummary) => number> = {
+  newest: (left, right) => right.addedAt.localeCompare(left.addedAt),
+  stars: (left, right) => stars(right) - stars(left),
+  updated: (left, right) => (right.signals?.repoUpdatedAt ?? "").localeCompare(left.signals?.repoUpdatedAt ?? ""),
+  name: (left, right) => left.name.localeCompare(right.name),
+};
+
+export function filterTools(
+  tools: ToolSummary[],
+  filters: ExploreFilters,
+  { categoryName, saved = [], now }: { categoryName?: string; saved?: readonly string[]; now: number },
+): ToolSummary[] {
+  const isActive = (tool: ToolSummary) =>
+    now - Date.parse(tool.signals?.repoUpdatedAt ?? "1970-01-01") <= ACTIVE_DAYS * 86_400_000;
+  const found = searchTools(tools, filters.q).filter((tool) =>
+    (!categoryName || tool.category === categoryName) &&
+    (!filters.pricing || (filters.pricing === "unverified" ? !tool.pricing : tool.pricing?.model === filters.pricing)) &&
+    (!filters.open || Boolean(tool.repo?.license)) &&
+    (!filters.active || isActive(tool)) &&
+    (!filters.saved || saved.includes(tool.slug)));
+  const sort = SORTS[filters.sort];
+  return sort ? found.sort(sort) : found;
 }

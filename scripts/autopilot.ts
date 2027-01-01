@@ -27,6 +27,7 @@ async function main() {
     `Autopilot run: ${result.status}`,
     `Published ${stats.published}, held for you ${stats.held}, rejected ${stats.rejected}, duplicates ${stats.duplicates}`,
     `Found ${stats.discovered} candidates, recorded ${stats.metrics} metrics, retired ${stats.retired} listings`,
+    `Refreshed ${stats.upgraded} older listings`,
     `AI calls ${stats.aiCalls}, waiting for an AI key ${stats.waitingForAi}`,
     ...result.warnings.map((warning) => `AI: ${warning}`),
     ...result.errors.map((error) => `Problem: ${error}`),

@@ -9,8 +9,8 @@ GitHub Actions (every 12 hours)
   1. Metrics      record stars for every published tool, retire dead repositories
   2. Discovery    GitHub topics + "Show HN" launches on Hacker News
   3. Suggestions  read the websites visitors sent and prepare a draft
-  4. Review       rules -> AI writes the profile -> grounding checks -> publish, hold, or reject
-  5. Upgrades     rewrite basic entries once an AI key is available
+  4. Rewrites     refresh automatic listings that are basic, outdated, or made with older AI instructions
+  5. Review       rules -> AI writes the profile -> grounding checks -> publish, hold, or reject
   6. Housekeeping delete old history, close unanswered questions
         |
 Supabase Postgres  ->  Next.js on your web host (cached pages)
@@ -25,6 +25,14 @@ What happens to a candidate:
 | Needs you | AI unsure, sensitive use, odd star pattern, or a website a visitor suggested | One click, or ignore it for 30 days |
 
 The full rules are in [docs/autopilot.md](docs/autopilot.md).
+
+## What visitors can do
+
+- Search by name or task, and filter by category, price, open source, recent activity, and their own saved tools.
+- See New, Popular, and Rising lists. Rising uses stars per day since launch until a week of history exists.
+- Compare up to three tools side by side, with a link to share.
+- Save tools without an account. Saved tools stay in the visitor's browser.
+- On each tool page: purpose, best use, limits, price, licence, language, stars, last update, sources, and similar tools.
 
 ## Set up
 

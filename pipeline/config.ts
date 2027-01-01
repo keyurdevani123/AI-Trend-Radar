@@ -1,14 +1,14 @@
 /** Tunable constants for the scheduled pipeline. Owner-facing limits live in `autopilot_settings`. */
 
 export const CATEGORIES = {
-  coding: "Coding: code assistants, editors, coding agents, code review",
+  coding: "Coding: code assistants, editors, coding agents and their add-ons, code review",
   "writing-research": "Writing & Research: general assistants, writing, summarising, research help",
-  "image-design": "Image & Design: image generation, design, 3D",
+  "image-design": "Image & Design: image generation, design, 3D models",
   "audio-voice": "Audio & Voice: speech, transcription, music",
-  video: "Video: video generation, editing, captioning",
-  automation: "Automation: workflow automation, browser and app control",
-  "ai-agents": "AI Agents: agent apps, agent builders, multi-agent frameworks, memory for agents",
-  "local-ai": "Local AI: run models or a private chat interface on your own machine",
+  video: "Video: making, remaking, editing, or captioning video",
+  automation: "Automation: workflow automation, and control of a browser, phone, or computer",
+  "ai-agents": "AI Agents: general-purpose personal agents, and platforms or frameworks for building and coordinating agents",
+  "local-ai": "Local AI: run models, or a private chat screen for them, on your own machine",
   "knowledge-search": "Knowledge & Search: chat with documents, RAG, knowledge bases, web data for AI",
   "ai-infrastructure": "AI Infrastructure: SDKs, gateways, training, evaluation, observability, serving",
   "data-analytics": "Data & Analytics: text-to-SQL, extraction, dashboards, business or finance analysis",
@@ -55,6 +55,9 @@ export const LIMITS = {
   /** Leaves time for the other stages before GitHub's 30-minute job limit. */
   aiMinutesPerRun: 18,
   submissionsPerRun: 20,
+  /** Older AI text is rewritten a few entries at a time, so new tools keep most of the AI budget. */
+  rewritesPerRun: 10,
+  rewriteAfterDays: 120,
   /** A candidate the AI could not process is held for the owner after this many tries. */
   maxAttempts: 3,
   retryAfterDays: 14,
@@ -69,6 +72,11 @@ export const FREE_LICENSES = new Set([
   "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "Unlicense", "0BSD",
   "GPL-2.0", "GPL-3.0", "LGPL-2.1", "LGPL-3.0", "AGPL-3.0", "EPL-2.0", "BSL-1.0", "CC0-1.0",
 ]);
+
+export function openSourceLicense(spdx: string | null): string | null {
+  const id = spdx?.replace(/-(only|or-later)$/, "") ?? "";
+  return FREE_LICENSES.has(id) ? id : null;
+}
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 

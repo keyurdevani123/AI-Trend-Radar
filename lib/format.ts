@@ -28,3 +28,11 @@ export function formatPrice(pricing: PricingEvidence): string {
   const period = pricing.period === "one_time" ? " once" : pricing.period ? `/${pricing.period}` : "";
   return `${pricing.label} · ${amount}${period}`;
 }
+
+/** "today", "3 days ago", "2 months ago". Whole days, so a page cached for half an hour stays right. */
+export function formatAge(value: string, now = Date.now()): string {
+  const days = Math.max(0, Math.floor((now - Date.parse(value)) / 86_400_000));
+  if (days === 0) return "today";
+  const [amount, unit] = days < 45 ? [days, "day"] : days < 700 ? [Math.round(days / 30.4), "month"] : [Math.round(days / 365), "year"];
+  return `${amount} ${unit}${amount === 1 ? "" : "s"} ago`;
+}

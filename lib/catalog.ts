@@ -21,6 +21,9 @@ export type Signals = {
   repositoryUrl: string;
 };
 
+/** Facts about the public repository. `license` is set only for licences that allow free use. */
+export type Repo = { language: string | null; license: string | null; topics: string[]; createdAt: string | null };
+
 /** Who wrote the text, and whether a person approved it. */
 export type ReviewedBy = "editor" | "approved" | "ai" | "template";
 
@@ -41,12 +44,13 @@ export type Tool = {
   addedAt: string;
   reviewedBy: ReviewedBy;
   signals: Signals | null;
+  repo: Repo | null;
   hackerNews: { points: number; url: string } | null;
 };
 
 export const catalogUpdatedAt = "2026-12-16";
 
-const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt" | "reviewedBy" | "signals" | "hackerNews">[] = [
+const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt" | "reviewedBy" | "signals" | "repo" | "hackerNews">[] = [
   {
     slug: "github-copilot",
     name: "GitHub Copilot",
@@ -213,6 +217,7 @@ export const tools: Tool[] = catalogEntries.map((tool) => ({
   lastVerifiedAt: null,
   reviewedBy: "editor",
   signals: null,
+  repo: null,
   hackerNews: null,
 }));
 

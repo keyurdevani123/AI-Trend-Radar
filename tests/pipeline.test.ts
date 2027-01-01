@@ -123,6 +123,30 @@ test("without an AI key it publishes only clear cases, then upgrades them once a
   assert.deepEqual(upgraded, { content_origin: "ai", name: "DocChat" });
 });
 
+test("rewrites AI text made with older instructions, but not entries the owner approved", async () => {
+  const { run, rows, db } = await setup();
+  const github = () => fakeGitHub([repository("acme/docchat")]);
+  await run(github(), good());
+  await db.exec("update tools set ai_model = 'old-model'");
+  const video = () => fakeWriter(() => ({ status: "ok", answer: answer({ category: "video" }), model: "m" }));
+  const category = async () => (await rows("select c.slug from tools t join categories c on c.id = t.category_id"))[0].slug;
+
+  await db.exec("update tools set editorial_checked_at = now()");
+  assert.equal((await run(github(), video(), new Date(NOW.getTime() + DAY / 2))).stats.upgraded, 0);
+  await db.exec("update tools set editorial_checked_at = null");
+  assert.equal((await run(github(), video(), new Date(NOW.getTime() + DAY))).stats.upgraded, 1);
+  assert.equal(await category(), "video");
+  assert.equal((await run(github(), video(), new Date(NOW.getTime() + DAY * 1.5))).stats.aiCalls, 0);
+
+  // A worse second opinion never removes text that is already online, and is not asked for again.
+  await db.exec("update tools set ai_model = 'old-model'");
+  const unsure = () => fakeWriter(() => ({ status: "ok", answer: answer({ is_ai_tool: false }), model: "m" }));
+  const kept = await run(github(), unsure(), new Date(NOW.getTime() + DAY * 2));
+  assert.deepEqual([kept.stats.upgraded, kept.stats.retired], [0, 0]);
+  assert.equal((await run(github(), unsure(), new Date(NOW.getTime() + DAY * 2.5))).stats.aiCalls, 0);
+  assert.deepEqual(await rows("select status, ai_model from tools"), [{ status: "published", ai_model: "old-model#2" }]);
+});
+
 test("retires archived and vanished autopilot listings but never editorial ones", async () => {
   const { run, rows, db } = await setup();
   await run(fakeGitHub([repository("acme/docchat")]), good());

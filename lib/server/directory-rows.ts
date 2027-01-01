@@ -58,12 +58,21 @@ export type RawWindow = {
   baseline_at: string | null;
 };
 
+export type RawRepository = {
+  tool_id: string;
+  language: string | null;
+  topics: string[];
+  license_spdx: string | null;
+  github_created_at: string | null;
+};
+
 export type RawDirectory = {
   categories: RawCategory[];
   tools: RawTool[];
   sources: RawSource[];
   pricing: RawPricing[];
   windows: RawWindow[];
+  repositories: RawRepository[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -157,6 +166,16 @@ export function parsePricing(row: Record<string, unknown>): RawPricing {
     billing_period: nullableString(row.billing_period, "tool_pricing_facts.billing_period"),
     checked_at: stringValue(row.checked_at, "tool_pricing_facts.checked_at"),
     valid_until: stringValue(row.valid_until, "tool_pricing_facts.valid_until"),
+  };
+}
+
+export function parseRepository(row: Record<string, unknown>): RawRepository {
+  return {
+    tool_id: stringValue(row.tool_id, "tool_candidates.tool_id"),
+    language: nullableString(row.language, "tool_candidates.language"),
+    topics: stringArray(row.topics, "tool_candidates.topics"),
+    license_spdx: nullableString(row.license_spdx, "tool_candidates.license_spdx"),
+    github_created_at: nullableString(row.github_created_at, "tool_candidates.github_created_at"),
   };
 }
 

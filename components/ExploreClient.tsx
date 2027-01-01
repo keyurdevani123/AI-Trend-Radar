@@ -1,22 +1,20 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { ToolCard } from "@/components/ToolCard";
 import { PRICING_LABELS } from "@/lib/format";
-import { searchTools, type ToolSummary } from "@/lib/search";
+import { filterTools, NO_FILTERS, type ExploreFilters, type ToolSummary } from "@/lib/search";
+import { useList } from "@/lib/shortlist";
 
 type Category = { slug: string; name: string; toolCount: number };
-export type ExploreFilters = { q: string; category: string; pricing: string; sort: string };
 
-const PAGE_SIZE = 12;
-const NO_FILTERS: ExploreFilters = { q: "", category: "", pricing: "", sort: "" };
-
-const byStars = (left: ToolSummary, right: ToolSummary) => (right.signals?.stars ?? -1) - (left.signals?.stars ?? -1);
-const SORTS: Record<string, (left: ToolSummary, right: ToolSummary) => number> = {
-  newest: (left, right) => right.addedAt.localeCompare(left.addedAt),
-  stars: byStars,
-  name: (left, right) => left.name.localeCompare(right.name),
-};
+const PAGE_SIZE = 24;
+const TOGGLES: { key: "open" | "active" | "saved"; label: string }[] = [
+  { key: "open", label: "Open source" },
+  { key: "active", label: "Active this month" },
+  { key: "saved", label: "Saved by me" },
+];
 
 export function ExploreClient({ tools, categories, initial }: {
   tools: ToolSummary[];
@@ -25,16 +23,13 @@ export function ExploreClient({ tools, categories, initial }: {
 }) {
   const [filters, setFilters] = useState(initial);
   const [visible, setVisible] = useState(PAGE_SIZE);
-  const query = useDeferredValue(filters.q);
+  const deferred = useDeferredValue(filters);
+  const saved = useList("saved");
 
-  const matches = useMemo(() => {
-    const categoryName = categories.find((item) => item.slug === filters.category)?.name;
-    const found = searchTools(tools, query).filter((tool) =>
-      (!categoryName || tool.category === categoryName) &&
-      (!filters.pricing || (filters.pricing === "unverified" ? !tool.pricing : tool.pricing?.model === filters.pricing)));
-    const sort = SORTS[filters.sort];
-    return sort ? found.sort(sort) : found;
-  }, [tools, categories, query, filters.category, filters.pricing, filters.sort]);
+  const matches = useMemo(() => filterTools(tools, deferred, {
+    categoryName: categories.find((item) => item.slug === deferred.category)?.name, saved, now: Date.now(),
+  }), [tools, categories, deferred, saved]);
+  const isFiltered = Object.entries(filters).some(([key, value]) => key !== "sort" && value);
 
   // Keep the address shareable without a server round trip for every keystroke.
   useEffect(() => {
@@ -47,12 +42,13 @@ export function ExploreClient({ tools, categories, initial }: {
     setVisible(PAGE_SIZE);
   }
 
+  const nothingSaved = Boolean(filters.saved) && saved.length === 0;
   return (
     <>
       <div className="explore-controls">
         <label className="search-field">
           <span className="sr-only">Search tools by name or task</span>
-          <span aria-hidden="true" className="search-icon">⌕</span>
+          <Icon name="search" />
           <input
             type="search"
             value={filters.q}
@@ -72,27 +68,38 @@ export function ExploreClient({ tools, categories, initial }: {
           <select value={filters.pricing} onChange={(event) => update({ pricing: event.target.value })}>
             <option value="">Any price</option>
             {Object.entries(PRICING_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            <option value="unverified">Price unverified</option>
+            <option value="unverified">Price not checked</option>
           </select>
         </label>
-        <label className="select-field sort-field">
+        <label className="select-field">
           <span className="sr-only">Sort</span>
           <select value={filters.sort} onChange={(event) => update({ sort: event.target.value })}>
-            <option value="">Best match</option>
-            <option value="newest">Newest</option>
+            <option value="">{filters.q ? "Best match" : "Newest first"}</option>
             <option value="stars">Most stars</option>
+            <option value="updated">Recently updated</option>
             <option value="name">Name A–Z</option>
           </select>
         </label>
       </div>
-      <p className="results-count" aria-live="polite">{matches.length} {matches.length === 1 ? "tool" : "tools"}</p>
+      <div className="explore-bar">
+        <div className="chip-row" role="group" aria-label="Quick filters">
+          {TOGGLES.map(({ key, label }) => (
+            <button key={key} type="button" className="chip" title={key === "active" ? "Code updated in the last 30 days" : undefined} aria-pressed={Boolean(filters[key])} onClick={() => update({ [key]: filters[key] ? "" : "1" })}>
+              {label}{key === "saved" && saved.length > 0 && <small>{saved.length}</small>}
+            </button>
+          ))}
+          {isFiltered && <button type="button" className="chip-clear" onClick={() => update({ ...NO_FILTERS, sort: filters.sort })}>Clear all</button>}
+        </div>
+        <p className="results-count" aria-live="polite">{matches.length} {matches.length === 1 ? "tool" : "tools"}</p>
+      </div>
       {matches.length ? (
         <div className="tool-grid">{matches.slice(0, visible).map((tool) => <ToolCard key={tool.slug} tool={tool} />)}</div>
       ) : (
         <div className="empty-state">
-          <h2>{tools.length ? "No tools match those filters" : "The directory is being filled"}</h2>
-          <p>{tools.length ? "Try a broader task, or clear the filters." : "New listings are added twice a day."}</p>
-          {tools.length > 0 && <button type="button" className="button button-secondary" onClick={() => update(NO_FILTERS)}>Clear filters</button>}
+          <h2>{nothingSaved ? "Nothing saved yet" : tools.length ? "No tools match those filters" : "The directory is being filled"}</h2>
+          <p>{nothingSaved ? "Use the heart on any tool to keep it here. Saved tools stay in this browser."
+            : tools.length ? "Try a broader task, or clear the filters." : "New listings are added twice a day."}</p>
+          {tools.length > 0 && <button type="button" className="button button-secondary" onClick={() => update(NO_FILTERS)}>Show all tools</button>}
         </div>
       )}
       {matches.length > visible && (

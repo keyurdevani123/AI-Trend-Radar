@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ToolCard } from "@/components/ToolCard";
 import { Unavailable } from "@/components/Unavailable";
+import { summarize } from "@/lib/search";
 import { getDirectory } from "@/lib/server/directory";
 import { popularTools } from "@/lib/signals";
 
@@ -44,8 +45,8 @@ export default async function CategoryPage({ params }: Props) {
         <h1>{category.name}</h1>
         <p>{category.description}</p>
       </section>
-      <section className="section-wrap explore-section" aria-label={`${category.name} tools`}>
-        <div className="tool-grid">{[...others, ...ranked].map((tool) => <ToolCard key={tool.slug} tool={tool} />)}</div>
+      <section className="section-wrap page-section" aria-label={`${category.name} tools`}>
+        <div className="tool-grid">{[...others, ...ranked].map((tool) => <ToolCard key={tool.slug} tool={summarize(tool)} />)}</div>
       </section>
     </main>
   );

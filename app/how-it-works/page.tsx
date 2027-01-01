@@ -21,7 +21,7 @@ export default function HowItWorksPage() {
         <ul>
           <li><strong>New</strong> is the date a tool was added here, not its launch date.</li>
           <li><strong>Popular</strong> is the total number of GitHub stars.</li>
-          <li><strong>Rising</strong> is star growth over about seven days, relative to the project’s size.</li>
+          <li><strong>Rising</strong> is star growth over about seven days, relative to the project’s size. Until a week of history exists, it shows average stars per day since launch for projects under a year old.</li>
         </ul>
         <p>Tools without a public repository, such as ChatGPT, have no star count and do not appear in Popular or Rising. That says nothing about their quality.</p>
         <h2>Pricing</h2>

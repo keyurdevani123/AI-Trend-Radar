@@ -189,6 +189,7 @@ export function cleanMarkdown(markdown: string): string {
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/[*_`#>|]+/g, " ")
     .replace(/[ \t]+/g, " ")
+    .replace(/ (?=[.,:;!?)])/g, "")
     .replace(/\s*\n\s*/g, "\n")
     .trim();
 }

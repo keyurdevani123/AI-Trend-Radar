@@ -68,6 +68,9 @@ function directoryFixture() {
         valid_until: "2026-11-20T00:00:00Z",
       },
     ],
+    repositories: [
+      { tool_id: "tool-1", language: "Go", topics: ["cli"], license_spdx: "AGPL-3.0-only", github_created_at: "2026-06-01T00:00:00Z" },
+    ],
     windows: [
       {
         tool_id: "tool-1",
@@ -146,4 +149,16 @@ test("shows growth as unknown until a comparable older snapshot exists", () => {
   const windows = input.windows.map((window) => ({ ...window, baseline_value: null, baseline_at: null }));
   const result = mapDatabaseDirectory({ ...input, windows }, now);
   assert.equal(result.status === "ready" && result.tools[0].signals?.starsGained, null);
+});
+
+test("repository facts are attached, and only free-use licences are named", () => {
+  const fixture = directoryFixture();
+  const repoOf = (license_spdx: string | null) => {
+    fixture.repositories[0].license_spdx = license_spdx!;
+    const directory = mapDatabaseDirectory(fixture, now);
+    return directory.status === "ready" ? directory.tools[0].repo : undefined;
+  };
+  assert.deepEqual(repoOf("AGPL-3.0-only"), { language: "Go", license: "AGPL-3.0", topics: ["cli"], createdAt: "2026-06-01T00:00:00Z" });
+  assert.equal(repoOf("Elastic-2.0")?.license, null);
+  assert.equal(repoOf(null)?.license, null);
 });

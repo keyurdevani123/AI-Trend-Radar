@@ -35,6 +35,7 @@ export function answer(overrides: Partial<AiAnswer> = {}): AiAnswer {
     listing_type: "application",
     risk_flags: [],
     confidence: 0.93,
+    job: "ask questions about documents",
     category: "knowledge-search",
     name: "DocChat",
     one_liner: "A desktop app for asking questions about your own documents.",

@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ToolActions } from "@/components/ToolActions";
+import { ToolIcon } from "@/components/ToolIcon";
 import type { Tool } from "@/lib/catalog";
-import { formatDate, formatGain, formatNumber, formatPercent } from "@/lib/format";
-import { growthRate, type ListName } from "@/lib/signals";
+import { formatAge, formatDate, formatGain, formatNumber, formatPercent } from "@/lib/format";
+import { growthRate, launchRate, type ListName, type RankedList } from "@/lib/signals";
 
-export type TrackRow = Pick<Tool, "slug" | "name" | "category" | "oneLiner" | "addedAt" | "signals">;
-export type TrackList = { name: ListName; title: string; description: string; empty: string; tools: TrackRow[] };
+export type TrackRow = Pick<Tool, "slug" | "name" | "category" | "oneLiner" | "addedAt" | "signals" | "repo">;
+export type TrackList = RankedList<TrackRow>;
 
 export function TrackClient({ lists }: { lists: TrackList[] }) {
   const [active, setActive] = useState<ListName>("new");
@@ -50,26 +52,36 @@ export function TrackClient({ lists }: { lists: TrackList[] }) {
               <tr>
                 <th scope="col">Tool</th>
                 <th scope="col" className="number">Total stars</th>
-                <th scope="col" className="number">Gained in ~7 days</th>
+                <th scope="col" className="number">{list.measure === "launch" ? "Stars a day since launch" : "Gained in ~7 days"}</th>
                 <th scope="col">Last updated</th>
+                <th scope="col">Language</th>
                 <th scope="col">Added here</th>
+                <th scope="col"><span className="sr-only">Save or compare</span></th>
               </tr>
             </thead>
             <tbody>
               {list.tools.map((tool) => (
                 <tr key={tool.slug}>
                   <th scope="row">
-                    <Link href={`/tools/${tool.slug}`}>{tool.name}</Link>
-                    <small>{tool.category} · {tool.oneLiner}</small>
+                    <span className="track-tool">
+                      <ToolIcon name={tool.name} signals={tool.signals} />
+                      <span>
+                        <Link href={`/tools/${tool.slug}`}>{tool.name}</Link>
+                        <small>{tool.category} · {tool.oneLiner}</small>
+                      </span>
+                    </span>
                   </th>
                   <td className="number">{tool.signals ? formatNumber(tool.signals.stars) : "—"}</td>
                   <td className="number">
-                    {tool.signals?.starsGained != null
+                    {list.measure === "launch" ? <span className="gain">{formatNumber(Math.round(launchRate(tool) ?? 0))}</span>
+                      : tool.signals?.starsGained != null
                       ? <span className={tool.signals.starsGained > 0 ? "gain" : ""}>{formatGain(tool.signals.starsGained)}{tool.signals.starsGained > 0 && ` (${formatPercent(growthRate(tool))})`}</span>
                       : "—"}
                   </td>
-                  <td>{tool.signals?.repoUpdatedAt ? formatDate(tool.signals.repoUpdatedAt) : "—"}</td>
+                  <td suppressHydrationWarning>{tool.signals?.repoUpdatedAt ? formatAge(tool.signals.repoUpdatedAt) : "—"}</td>
+                  <td>{tool.repo?.language ?? "—"}</td>
                   <td>{formatDate(tool.addedAt)}</td>
+                  <td><ToolActions slug={tool.slug} name={tool.name} /></td>
                 </tr>
               ))}
             </tbody>

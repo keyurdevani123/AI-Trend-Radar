@@ -5,9 +5,11 @@ import {
   type Signals,
   type Tool,
 } from "../catalog.ts";
+import { openSourceLicense } from "../../pipeline/config.ts";
 import {
   parseCategory,
   parsePricing,
+  parseRepository,
   parseRows,
   parseSource,
   parseTool,
@@ -87,6 +89,7 @@ export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): Direc
     const key = `${window.source_type}:${window.tool_id}`;
     if (!windows.has(key)) windows.set(key, window);
   }
+  const repositories = new Map(raw.repositories.map((row) => [row.tool_id, row]));
   const windowFor = (toolId: string, sourceType: string) => windows.get(`${sourceType}:${toolId}`);
 
   const publishedTools = raw.tools.map((row): Tool => {
@@ -105,6 +108,7 @@ export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): Direc
       ...toolSources.map((source) => source.verified_at),
       pricing?.checked_at ?? null,
     ].filter((value): value is string => value !== null);
+    const repository = repositories.get(row.id);
     const discussion = windowFor(row.id, "hacker_news");
 
     return {
@@ -139,6 +143,14 @@ export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): Direc
       addedAt: row.created_at,
       reviewedBy: reviewedBy(row),
       signals: signalsFrom(windowFor(row.id, "github")),
+      repo: repository
+        ? {
+            language: repository.language,
+            license: openSourceLicense(repository.license_spdx),
+            topics: repository.topics,
+            createdAt: repository.github_created_at,
+          }
+        : null,
       hackerNews: discussion ? { points: discussion.latest_value, url: discussion.source_url } : null,
     };
   });
@@ -235,7 +247,7 @@ async function loadDirectory(baseUrl: string, key: string): Promise<DirectoryRes
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
 
-  const [categories, tools, sources, pricing, windows] = await Promise.all([
+  const [categories, tools, sources, pricing, windows, repositories] = await Promise.all([
     read("categories", {
       select: "id,slug,name,description,sort_order",
       is_active: "eq.true",
@@ -256,6 +268,12 @@ async function loadDirectory(baseUrl: string, key: string): Promise<DirectoryRes
       select: "tool_id,source_type,source_url,repo_pushed_at,latest_value,latest_at,baseline_value,baseline_at",
       order: "source_id.asc",
     }).catch(beforeMigration((): unknown[] => [])),
+    read("tool_candidates", {
+      select: "tool_id,language,topics,license_spdx,github_created_at",
+      status: "eq.published",
+      tool_id: "not.is.null",
+      order: "id.asc",
+    }).catch(beforeMigration((): unknown[] => [])),
   ]);
   return mapDatabaseDirectory({
     categories: parseRows(categories, parseCategory, "categories"),
@@ -263,6 +281,7 @@ async function loadDirectory(baseUrl: string, key: string): Promise<DirectoryRes
     sources: parseRows(sources, parseSource, "sources"),
     pricing: parseRows(pricing, parsePricing, "pricing facts"),
     windows: parseRows(windows, parseWindow, "metric windows"),
+    repositories: parseRows(repositories, parseRepository, "repositories"),
   });
 }
 

@@ -18,6 +18,8 @@ The AI receives the repository details and the start of its README, marked as un
 - there are no links, markup, or marketing words;
 - each field has a sensible length.
 
+The model first writes down the job a person gets done, then picks the category for that job. If it still answers "AI Agents" for a job that clearly names one subject, such as video or SQL, that subject decides.
+
 After three failed runs, the candidate is held with a basic draft.
 
 ## 3. Decision (`pipeline/review.ts`)
@@ -35,6 +37,7 @@ Confidence is the model's own estimate. It is only one of several checks because
 
 - Archived repositories are taken down at once; unreachable ones after three checks in a row. Only listings that autopilot created are affected.
 - "Free, open source" is renewed while the licence stays the same and ends when it changes.
+- Up to 10 automatic listings per run are rewritten (`pipeline/rewrite.ts`) when the AI instructions changed or the text is 120 days old. Listings you approved or edited are never rewritten, and a worse second answer never replaces or removes the current text. After changing the prompt, raise `PROMPT_REVISION` in `pipeline/profile.ts`.
 - Every publish and removal is recorded in `admin_audit`, with the evidence quotes.
 
 ## Suggestions from visitors

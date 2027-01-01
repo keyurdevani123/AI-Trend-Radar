@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { DirectoryNotice } from "@/components/DirectoryNotice";
-import { LISTS, toolsFor } from "@/components/SignalList";
-import { TrackClient, type TrackList } from "@/components/TrackClient";
+import { TrackClient } from "@/components/TrackClient";
 import { Unavailable } from "@/components/Unavailable";
 import { formatDate } from "@/lib/format";
 import { getDirectory } from "@/lib/server/directory";
-import type { ListName } from "@/lib/signals";
+import { LIST_NAMES, rankedList } from "@/lib/signals";
 
 export const revalidate = 1800;
 
@@ -20,12 +19,16 @@ const ROWS = 30;
 export default async function TrackPage() {
   const directory = await getDirectory();
   if (directory.status === "error") return <Unavailable message={directory.message} />;
-  const lists = (Object.keys(LISTS) as ListName[]).map((name): TrackList => ({
-    name,
-    ...LISTS[name],
-    tools: toolsFor(name, directory.tools).slice(0, ROWS)
-      .map(({ slug, name: toolName, category, oneLiner, addedAt, signals }) => ({ slug, name: toolName, category, oneLiner, addedAt, signals })),
-  }));
+  const now = new Date();
+  const lists = LIST_NAMES.map((name) => {
+    const list = rankedList(name, directory.tools, now);
+    return {
+      ...list,
+      tools: list.tools.slice(0, ROWS).map(({ slug, name: toolName, category, oneLiner, addedAt, signals, repo }) => ({
+        slug, name: toolName, category, oneLiner, addedAt, signals, repo: repo && { ...repo, topics: [] },
+      })),
+    };
+  });
 
   return (
     <main id="main" className="page-main">
@@ -37,7 +40,7 @@ export default async function TrackPage() {
           {directory.measuredAt && ` Last collected ${formatDate(directory.measuredAt)}.`}
         </p>
       </section>
-      <section className="section-wrap track-section"><TrackClient lists={lists} /></section>
+      <section className="section-wrap page-section"><TrackClient lists={lists} /></section>
     </main>
   );
 }

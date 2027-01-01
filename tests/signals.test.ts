@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { tools, type Signals, type Tool } from "../lib/catalog.ts";
-import { newestTools, popularTools, relatedTools, risingTools } from "../lib/signals.ts";
+import { launchRate, newestTools, popularTools, rankedList, relatedTools, risingTools } from "../lib/signals.ts";
 
 const now = new Date("2026-12-31T00:00:00Z");
 const tool = (slug: string, signals: Partial<Signals> | null, overrides: Partial<Tool> = {}): Tool => ({
@@ -37,4 +37,25 @@ test("newest and related lists are ordered and exclude the tool itself", () => {
   const list = [tool("old", null, { addedAt: "2026-12-01" }), tool("new", null, { addedAt: "2026-12-30" })];
   assert.deepEqual(slugs(newestTools(list)), ["new", "old"]);
   assert.deepEqual(slugs(relatedTools(list[0], [...list, tool("other", null, { category: "Video" })])), ["new"]);
+});
+
+const repo = (createdAt: string | null, topics: string[] = []) => ({ language: null, license: null, topics, createdAt });
+
+test("rising shows stars per day since launch until a week of history exists", () => {
+  const fresh = tool("fresh", { stars: 3000 }, { repo: repo("2026-12-20T18:00:00Z") });
+  const slow = tool("slow", { stars: 5000 }, { repo: repo("2026-06-01T00:00:00Z") });
+  const old = tool("old", { stars: 90_000 }, { repo: repo("2020-01-01T00:00:00Z") });
+  assert.equal(launchRate(fresh), 300);
+  const waiting = rankedList("rising", [slow, old, fresh, tool("none", null)], now);
+  assert.deepEqual([waiting.measure, slugs(waiting.tools)], ["launch", ["fresh", "slow"]]);
+  const measured = rankedList("rising", [fresh, tool("grown", { starsGained: 40 })], now);
+  assert.deepEqual([measured.measure, slugs(measured.tools)], ["growth", ["grown"]]);
+});
+
+test("similar tools are matched by distinctive words, across categories", () => {
+  const voice = tool("voice", {}, { category: "AI Agents", oneLiner: "Control your computer by voice", useCases: ["Open apps by voice"], repo: repo(null, ["voice-control"]) });
+  const phone = tool("phone", {}, { category: "Automation", oneLiner: "Phone assistant that listens to voice", useCases: ["Open apps"], repo: repo(null, ["voice-control"]) });
+  const shapes = tool("shapes", { stars: 9000 }, { category: "AI Agents", oneLiner: "Make models from text", useCases: ["Export models"] });
+  const music = tool("music", {}, { category: "Audio & Voice", oneLiner: "Compose songs", useCases: ["Write lyrics"] });
+  assert.deepEqual(slugs(relatedTools(voice, [voice, shapes, phone, music])), ["phone", "shapes"]);
 });

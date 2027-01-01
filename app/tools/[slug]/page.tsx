@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DirectoryNotice } from "@/components/DirectoryNotice";
+import { ToolActions } from "@/components/ToolActions";
 import { ToolCard } from "@/components/ToolCard";
+import { ToolIcon } from "@/components/ToolIcon";
 import { Unavailable } from "@/components/Unavailable";
 import type { ReviewedBy, Tool } from "@/lib/catalog";
-import { formatDate, formatGain, formatNumber, formatPrice, PRICING_LABELS } from "@/lib/format";
+import { compareHref } from "@/lib/compare";
+import { formatAge, formatDate, formatGain, formatNumber, formatPrice, PRICING_LABELS } from "@/lib/format";
+import { summarize } from "@/lib/search";
 import { getDirectory } from "@/lib/server/directory";
-import { relatedTools } from "@/lib/signals";
+import { relatedTools, usefulTopics } from "@/lib/signals";
 
 export const revalidate = 1800;
 
@@ -57,7 +61,8 @@ export default async function ToolPage({ params }: Props) {
   if (directory.status === "error") return <Unavailable message={directory.message} />;
   const tool = directory.tools.find((item) => item.slug === slug);
   if (!tool) notFound();
-  const { pricing, signals, hackerNews } = tool;
+  const { pricing, signals, repo, hackerNews } = tool;
+  const topics = usefulTopics(tool).slice(0, 10);
   const related = relatedTools(tool, directory.tools);
   const categorySlug = directory.categories.find((category) => category.name === tool.category)?.slug;
 
@@ -69,11 +74,17 @@ export default async function ToolPage({ params }: Props) {
         <Link href="/explore">All tools</Link> / {categorySlug ? <Link href={`/categories/${categorySlug}`}>{tool.category}</Link> : tool.category}
       </p>
       <section className="detail-hero">
-        <h1>{tool.name}</h1>
-        <p className="detail-lede">{tool.oneLiner}</p>
-        <a className="button button-primary" href={tool.officialUrl} target="_blank" rel="noopener noreferrer">
-          Visit {tool.name} <span aria-hidden="true">↗</span>
-        </a>
+        <ToolIcon name={tool.name} signals={signals} large />
+        <div>
+          <h1>{tool.name}</h1>
+          <p className="detail-lede">{tool.oneLiner}</p>
+        </div>
+        <div className="detail-actions">
+          <a className="button button-primary" href={tool.officialUrl} target="_blank" rel="noopener noreferrer">
+            Visit {tool.name} <span aria-hidden="true">↗</span>
+          </a>
+          <ToolActions slug={tool.slug} name={tool.name} labelled />
+        </div>
       </section>
 
       <div className="detail-layout">
@@ -87,6 +98,14 @@ export default async function ToolPage({ params }: Props) {
             </section>
           )}
           {tool.limitations && <section className="detail-block limitation-block"><h2>Limitations</h2><p>{tool.limitations}</p></section>}
+          {topics.length > 0 && (
+            <section className="detail-block">
+              <h2>Topics</h2>
+              <div className="chip-row">
+                {topics.map((topic) => <Link key={topic} className="chip" href={`/explore?q=${encodeURIComponent(topic.replace(/-/g, " "))}`}>{topic.replace(/-/g, " ")}</Link>)}
+              </div>
+            </section>
+          )}
           <p className="provenance">
             {PROVENANCE[tool.reviewedBy]} <Link href="/how-it-works">How listings are made</Link>
           </p>
@@ -116,7 +135,10 @@ export default async function ToolPage({ params }: Props) {
                   <dt>{signals.gainedOverDays ? `Last ${signals.gainedOverDays} days` : "Last 7 days"}</dt>
                   <dd>{signals.starsGained !== null ? formatGain(signals.starsGained) : "Collecting"}</dd>
                 </div>
-                {signals.repoUpdatedAt && <div><dt>Last updated</dt><dd>{formatDate(signals.repoUpdatedAt)}</dd></div>}
+                {signals.repoUpdatedAt && <div><dt>Last updated</dt><dd title={formatDate(signals.repoUpdatedAt)}>{formatAge(signals.repoUpdatedAt)}</dd></div>}
+                {repo?.createdAt && <div><dt>First released</dt><dd>{formatDate(repo.createdAt)}</dd></div>}
+                {repo?.language && <div><dt>Main language</dt><dd>{repo.language}</dd></div>}
+                <div><dt>Licence</dt><dd>{repo?.license ?? "See repository"}</dd></div>
               </dl>
               <a href={signals.repositoryUrl} target="_blank" rel="noopener noreferrer">View repository ↗</a>
             </div>
@@ -140,8 +162,13 @@ export default async function ToolPage({ params }: Props) {
       </div>
       {related.length > 0 && (
         <section className="related" aria-labelledby="related-title">
-          <h2 id="related-title">More in {tool.category}</h2>
-          <div className="tool-grid">{related.map((item) => <ToolCard key={item.slug} tool={item} />)}</div>
+          <div className="section-heading">
+            <h2 id="related-title">Similar tools</h2>
+            <Link className="text-link" href={compareHref([tool.slug, ...related.slice(0, 2).map((item) => item.slug)])}>
+              Compare with {related.slice(0, 2).map((item) => item.name).join(" and ")} <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+          <div className="tool-grid">{related.map((item) => <ToolCard key={item.slug} tool={summarize(item)} />)}</div>
         </section>
       )}
     </main>

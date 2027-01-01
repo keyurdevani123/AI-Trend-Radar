@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CompareBar } from "@/components/CompareBar";
+import { SiteNav } from "@/components/SiteNav";
 import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -31,14 +33,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <span className="brand-mark" aria-hidden="true">✳</span>
               <span>AI Trend <span className="brand-light">Radar</span></span>
             </Link>
-            <nav aria-label="Main navigation">
-              <Link href="/explore">Explore</Link>
-              <Link href="/track">Trending</Link>
-              <Link className="nav-cta" href="/suggest">Suggest<span className="wide-only"> a tool</span></Link>
-            </nav>
+            <SiteNav />
           </div>
         </header>
         {children}
+        <CompareBar />
         <footer className="site-footer">
           <div className="footer-inner">
             <Link href="/" className="footer-brand">AI Trend Radar</Link>
@@ -46,6 +45,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <div className="footer-links">
               <Link href="/explore">Explore tools</Link>
               <Link href="/track">Trending</Link>
+              <Link href="/compare">Compare</Link>
               <Link href="/how-it-works">How it works</Link>
               <Link href="/privacy">Privacy</Link>
             </div>
