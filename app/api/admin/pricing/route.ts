@@ -1,71 +1,34 @@
-import { revalidateTag } from "next/cache";
-import { adminSupabaseHeaders, getAdminAccess, isUuid } from "@/lib/server/admin";
+import { adminRows, adminSave, badRequest, getAdminAccess, isUuid } from "@/lib/server/admin";
 import { parsePricingInput } from "@/lib/server/admin-validation";
-import { DIRECTORY_TAG } from "@/lib/server/directory";
 
 export const runtime = "nodejs";
+
+const MAX_VALID_MS = 90 * 24 * 60 * 60 * 1000;
 
 export async function POST(request: Request) {
   const access = getAdminAccess(request);
   if (!access.ok) return access.response;
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Please submit valid pricing data." }, { status: 400 });
-  }
-  const input = parsePricingInput(body);
+  const input = parsePricingInput(await request.json().catch(() => null));
   if (!input || !isUuid(input.tool_id) || !isUuid(input.source_id)) {
-    return Response.json({ error: "Check the pricing model, amount, currency, source, and expiry." }, { status: 400 });
+    return badRequest("Check the pricing model, amount, currency, source, and expiry.");
   }
-  const now = Date.now();
-  const validUntil = Date.parse(input.valid_until);
-  if (validUntil <= now || validUntil > now + 90 * 24 * 60 * 60 * 1000) {
-    return Response.json({ error: "Pricing evidence must expire within the next 90 days." }, { status: 400 });
-  }
+  const validFor = Date.parse(input.valid_until) - Date.now();
+  if (validFor <= 0 || validFor > MAX_VALID_MS) return badRequest("Pricing evidence must expire within the next 90 days.");
 
-  const sourceUrl = new URL(`${access.config.url}/rest/v1/tool_sources`);
-  sourceUrl.searchParams.set("select", "id");
-  sourceUrl.searchParams.set("id", `eq.${input.source_id}`);
-  sourceUrl.searchParams.set("tool_id", `eq.${input.tool_id}`);
-  sourceUrl.searchParams.set("source_type", "eq.official");
-  sourceUrl.searchParams.set("verified_at", "not.is.null");
-  sourceUrl.searchParams.set("limit", "1");
-  const sourceResponse = await fetch(sourceUrl, {
-    headers: adminSupabaseHeaders(access.config),
-    cache: "no-store",
-    signal: AbortSignal.timeout(8000),
+  const source = await adminRows(access.config, "tool_sources", {
+    select: "id",
+    id: `eq.${input.source_id}`,
+    tool_id: `eq.${input.tool_id}`,
+    source_type: "eq.official",
+    verified_at: "not.is.null",
+    limit: "1",
   });
-  if (!sourceResponse.ok) {
-    console.error("Could not validate pricing evidence source", { status: sourceResponse.status });
-    return Response.json({ error: "Could not validate the pricing source." }, { status: 502 });
-  }
-  const sourceRows = await sourceResponse.json();
-  if (!Array.isArray(sourceRows) || sourceRows.length !== 1) {
-    return Response.json({ error: "Select a verified official source linked to this tool." }, { status: 400 });
-  }
+  if (!source.ok) return source.response;
+  if (source.rows.length === 0) return badRequest("Select a verified official source linked to this tool.");
 
-  const url = new URL(`${access.config.url}/rest/v1/tool_pricing_facts`);
-  url.searchParams.set("select", "id,tool_id,source_id,pricing_model,plan_label,amount,currency,billing_period,checked_at,valid_until");
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      ...adminSupabaseHeaders(access.config),
-      "Content-Type": "application/json",
-      Prefer: "return=representation",
-    },
-    body: JSON.stringify({ ...input, checked_at: new Date().toISOString() }),
-    cache: "no-store",
+  return adminSave(access.config, "tool_pricing_facts", {
+    select: "id,tool_id,source_id,pricing_model,plan_label,amount,currency,billing_period,checked_at,valid_until",
+    values: { ...input, checked_at: new Date().toISOString() },
+    messages: { failed: "Could not save this pricing fact." },
   });
-  if (!response.ok) {
-    console.error("Could not save admin pricing fact", { status: response.status });
-    return Response.json({ error: "Could not save this pricing fact." }, { status: 502 });
-  }
-  const rows = await response.json();
-  if (!Array.isArray(rows) || rows.length !== 1) {
-    return Response.json({ error: "The database did not confirm the pricing fact." }, { status: 502 });
-  }
-  revalidateTag(DIRECTORY_TAG);
-  return Response.json(rows[0], { status: 201, headers: { "Cache-Control": "no-store" } });
 }

@@ -167,3 +167,30 @@ export function parseAutopilotSettings(value: unknown): AutopilotSettings | null
   if (typeof enabled !== "boolean" || !within(max_publish_per_run, 50) || !within(min_stars, 1_000_000)) return null;
   return { enabled, max_publish_per_run, min_stars };
 }
+
+/** A GitHub or Hacker News link must name the same item as its ID, because metrics are read by ID. */
+export function sourceIdentityMatches(row: Record<string, unknown>) {
+  if (typeof row.source_url !== "string" || typeof row.source_type !== "string") return false;
+  let url: URL;
+  try {
+    url = new URL(row.source_url);
+  } catch {
+    return false;
+  }
+  if (row.source_type === "github") {
+    if (typeof row.external_id !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(row.external_id)) return false;
+    const path = url.pathname.split("/").filter(Boolean);
+    if (path.length !== 2) return false;
+    const [owner, repository] = row.external_id.split("/");
+    return url.hostname === "github.com" &&
+      path[0].toLocaleLowerCase() === owner.toLocaleLowerCase() &&
+      path[1].replace(/\.git$/, "").toLocaleLowerCase() === repository.toLocaleLowerCase();
+  }
+  if (row.source_type === "hacker_news") {
+    return typeof row.external_id === "string" && /^\d+$/.test(row.external_id) &&
+      url.hostname === "news.ycombinator.com" &&
+      url.pathname === "/item" &&
+      url.searchParams.get("id") === row.external_id;
+  }
+  return url.protocol === "https:";
+}

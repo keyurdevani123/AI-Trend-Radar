@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   parseCatalogToolInput,
   parsePricingInput,
-  parseSourceInput, parseAutopilotSettings, parseReviewAction } from "../lib/server/admin-validation.ts";
+  parseSourceInput, parseAutopilotSettings, parseReviewAction, sourceIdentityMatches } from "../lib/server/admin-validation.ts";
 
 const validTool = {
   name: "Example Tool",
@@ -74,4 +74,15 @@ test("autopilot settings stay inside the database limits", () => {
   assert.equal(parseAutopilotSettings({ ...valid, max_publish_per_run: 51 }), null);
   assert.equal(parseAutopilotSettings({ ...valid, min_stars: 1.5 }), null);
   assert.equal(parseAutopilotSettings({ ...valid, enabled: "yes" }), null);
+});
+
+test("a source link must name the same item as its ID", () => {
+  const github = { source_type: "github", source_url: "https://github.com/Acme/App.git", external_id: "acme/app" };
+  assert.equal(sourceIdentityMatches(github), true);
+  assert.equal(sourceIdentityMatches({ ...github, external_id: "acme/other" }), false);
+  assert.equal(sourceIdentityMatches({ ...github, source_url: "https://github.com.evil.test/acme/app" }), false);
+  const story = { source_type: "hacker_news", source_url: "https://news.ycombinator.com/item?id=42", external_id: "42" };
+  assert.equal(sourceIdentityMatches(story), true);
+  assert.equal(sourceIdentityMatches({ ...story, external_id: "43" }), false);
+  assert.equal(sourceIdentityMatches({ source_type: "official", source_url: "http://acme.test", external_id: null }), false);
 });

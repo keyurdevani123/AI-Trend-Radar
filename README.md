@@ -32,8 +32,8 @@ The full rules are in [docs/autopilot.md](docs/autopilot.md).
    1. `supabase/schema.sql`
    2. `supabase/migrations/20261230220000_public_catalog.sql`
    3. `supabase/migrations/20261231090000_autopilot.sql`
-2. **AI key (free).** Create one at [Google AI Studio](https://aistudio.google.com/apikey) or [Groq](https://console.groq.com/keys). With both, the second is the backup. Without any, only well-known projects with a clear description are published, with basic text; the rest wait for a key.
-3. **GitHub Actions secrets** (repository Settings > Secrets and variables > Actions): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GEMINI_API_KEY` and/or `GROQ_API_KEY`. `GITHUB_TOKEN` is provided automatically.
+2. **AI key (free).** Create one at [Groq](https://console.groq.com/keys). It covers both the main model (`openai/gpt-oss-120b`) and the fallback (`openai/gpt-oss-20b`). Without it, only well-known projects with a clear description are published, with basic text; the rest wait for a key.
+3. **GitHub Actions secrets** (repository Settings > Secrets and variables > Actions): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GROQ_API_KEY`. `GITHUB_TOKEN` is provided automatically.
 4. **Web host variables:** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_API_TOKEN` (long and random), `NEXT_PUBLIC_SITE_URL`, and optionally `NEXT_PUBLIC_CONTACT_EMAIL`.
 5. **First run:** GitHub > Actions > Autopilot > Run workflow.
 
@@ -81,5 +81,5 @@ If a run has a problem, GitHub emails you, because the workflow is marked as fai
 - Rising needs about a week of history for each tool.
 - Prices of commercial products are entered by hand under Listings. Only open-source licences are detected automatically.
 - Automatic checks catch invented quotes, numbers, and links. They cannot prove that every sentence is right, so pages say when no person has reviewed them.
-- On free Gemini, submitted text may be used to improve Google's products. Only public project pages are sent, never visitor emails or notes.
+- Only public project pages are sent to Groq, never visitor emails or notes.
 - GitHub pauses scheduled workflows in public repositories after 60 days without repository activity. Any commit, or the Enable button in the Actions tab, restarts them.

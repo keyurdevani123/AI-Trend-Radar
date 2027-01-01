@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { createWriter, providersFromEnv, type Writer } from "./ai.ts";
-import { LIMITS, type Settings } from "./config.ts";
+import { aiFromEnv, createWriter, type Writer } from "./ai.ts";
+import type { Settings } from "./config.ts";
 import { emptyStats, messageOf, type Context, type Stats } from "./context.ts";
 import { type Database } from "./database.ts";
 import { discover } from "./discover.ts";
@@ -41,7 +41,7 @@ export async function runPipeline(options: {
 }): Promise<RunResult> {
   const { database, github, env = {}, fetchImpl = fetch, now = new Date(), log = () => undefined } = options;
   const settings = options.settings ?? await readSettings(database);
-  const writer = options.writer ?? createWriter(providersFromEnv(env), { fetchImpl, maxCalls: LIMITS.aiCallsPerRun });
+  const writer = options.writer ?? createWriter(aiFromEnv(env), { fetchImpl });
   const context: Context = {
     database, github, writer, fetchImpl, resolve: options.resolve, settings, now, stats: emptyStats(), errors: [], log,
   };
