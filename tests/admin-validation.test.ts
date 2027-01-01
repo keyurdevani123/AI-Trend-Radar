@@ -3,8 +3,7 @@ import test from "node:test";
 import {
   parseCatalogToolInput,
   parsePricingInput,
-  parseSourceInput,
-} from "../lib/server/admin-validation.ts";
+  parseSourceInput, parseAutopilotSettings, parseReviewAction } from "../lib/server/admin-validation.ts";
 
 const validTool = {
   name: "Example Tool",
@@ -58,4 +57,21 @@ test("pricing facts require valid model, date, and consistent amount/currency", 
   assert.equal(parsePricingInput(validPricing)?.plan_label, "Free tier");
   assert.equal(parsePricingInput({ ...validPricing, amount: 10 }), null);
   assert.equal(parsePricingInput({ ...validPricing, valid_until: "not-a-date" }), null);
+});
+
+test("review actions accept only known kinds, actions, and ids", () => {
+  const id = "3f2c8f0e-1111-4222-8333-444455556666";
+  assert.deepEqual(parseReviewAction({ kind: "candidate", id, action: "publish" }), { kind: "candidate", id, action: "publish" });
+  assert.deepEqual(parseReviewAction({ kind: "tool", id, action: "unpublish" }), { kind: "tool", id, action: "unpublish" });
+  assert.equal(parseReviewAction({ kind: "tool", id, action: "publish" }), null);
+  assert.equal(parseReviewAction({ kind: "submission", id: "1 or 1=1", action: "dismiss" }), null);
+  assert.equal(parseReviewAction(null), null);
+});
+
+test("autopilot settings stay inside the database limits", () => {
+  const valid = { enabled: true, max_publish_per_run: 12, min_stars: 300 };
+  assert.deepEqual(parseAutopilotSettings({ ...valid, id: false }), valid);
+  assert.equal(parseAutopilotSettings({ ...valid, max_publish_per_run: 51 }), null);
+  assert.equal(parseAutopilotSettings({ ...valid, min_stars: 1.5 }), null);
+  assert.equal(parseAutopilotSettings({ ...valid, enabled: "yes" }), null);
 });

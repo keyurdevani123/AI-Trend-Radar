@@ -1,26 +1,31 @@
+import { revalidateTag } from "next/cache";
 import { adminSupabaseHeaders, getAdminAccess, isUuid } from "@/lib/server/admin";
 import { parseCatalogToolInput } from "@/lib/server/admin-validation";
+import { DIRECTORY_TAG } from "@/lib/server/directory";
 
 export const runtime = "nodejs";
 
+const PAGE = 1000;
+
+/** Supabase returns at most 1,000 rows per response. A `limit` in the query reads just that many. */
 async function readRows(config: { url: string; key: string }, resource: string, query: Record<string, string>) {
-  const url = new URL(`${config.url}/rest/v1/${resource}`);
-  for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-  const response = await fetch(url, {
-    headers: adminSupabaseHeaders(config),
-    cache: "no-store",
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) {
-    console.error("Admin catalog query failed", { resource, status: response.status });
-    return { response: Response.json({ error: "Could not load catalog administration data." }, { status: 502 }) };
+  const rows: unknown[] = [];
+  for (;;) {
+    const url = new URL(`${config.url}/rest/v1/${resource}`);
+    for (const [key, value] of Object.entries({ limit: String(PAGE), offset: String(rows.length), ...query })) url.searchParams.set(key, value);
+    const response = await fetch(url, {
+      headers: adminSupabaseHeaders(config),
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    const page: unknown = response.ok ? await response.json() : null;
+    if (!Array.isArray(page)) {
+      console.error("Admin catalog query failed", { resource, status: response.status });
+      return { response: Response.json({ error: "Could not load catalog administration data." }, { status: 502 }) };
+    }
+    rows.push(...page);
+    if (query.limit || page.length < PAGE) return { rows };
   }
-  const rows: unknown = await response.json();
-  if (!Array.isArray(rows)) {
-    console.error("Admin catalog query returned invalid data", { resource });
-    return { response: Response.json({ error: "The database returned invalid catalog data." }, { status: 502 }) };
-  }
-  return { rows };
 }
 
 async function hasVerifiedOfficialSource(config: { url: string; key: string }, toolId: string) {
@@ -50,24 +55,20 @@ export async function GET(request: Request) {
   const [tools, categories, sources, pricing] = await Promise.all([
     readRows(access.config, "tools", {
       select: "id,slug,name,canonical_url,category_id,one_liner,description,audience,use_cases,limitations,status,editorial_checked_at,created_at,updated_at,categories(id,name,slug)",
-      order: "name.asc",
-      limit: "1000",
+      order: "name.asc,id.asc",
     }),
     readRows(access.config, "categories", {
       select: "id,slug,name,description,is_active,sort_order",
       is_active: "eq.true",
-      order: "sort_order.asc",
-      limit: "500",
+      order: "sort_order.asc,id.asc",
     }),
     readRows(access.config, "tool_sources", {
       select: "id,tool_id,source_type,label,source_url,external_id,verified_at,created_at",
-      order: "created_at.desc",
-      limit: "2000",
+      order: "created_at.desc,id.asc",
     }),
     readRows(access.config, "tool_pricing_facts", {
       select: "id,tool_id,source_id,pricing_model,plan_label,amount,currency,billing_period,checked_at,valid_until",
-      order: "checked_at.desc",
-      limit: "2000",
+      order: "checked_at.desc,id.asc",
     }),
   ]);
   const failure = [tools, categories, sources, pricing].find(
@@ -130,6 +131,7 @@ export async function POST(request: Request) {
   if (!Array.isArray(rows) || rows.length !== 1 || !isUuid(rows[0]?.id)) {
     return Response.json({ error: "The database did not confirm the new tool draft." }, { status: 502 });
   }
+  revalidateTag(DIRECTORY_TAG);
   return Response.json(rows[0], { status: 201, headers: { "Cache-Control": "no-store" } });
 }
 
@@ -193,5 +195,6 @@ export async function PATCH(request: Request) {
   if (!Array.isArray(rows) || rows.length !== 1) {
     return Response.json({ error: "Tool not found or no update was saved." }, { status: 404 });
   }
+  revalidateTag(DIRECTORY_TAG);
   return Response.json(rows[0], { headers: { "Cache-Control": "no-store" } });
 }

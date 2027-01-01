@@ -3,7 +3,7 @@ import { SubmissionForm } from "@/components/SubmissionForm";
 
 export const metadata: Metadata = {
   title: "Suggest an AI tool",
-  description: "Suggest an AI product for human review in the AI Trend Radar directory.",
+  description: "Suggest an AI tool for the AI Trend Radar directory, or report a mistake.",
   robots: { index: false, follow: true },
 };
 
@@ -16,20 +16,18 @@ export default async function SuggestPage({
   return (
     <main id="main" className="page-main suggest-page">
       <section className="page-intro suggest-intro">
-        <p className="eyebrow eyebrow-dark">HELP IMPROVE THE DIRECTORY</p>
         <h1>Know a useful tool?</h1>
-        <p>Send it our way. Every suggestion is reviewed by a person before it can appear in the directory.</p>
+        <p>Send the link and we’ll check it. You can also report a mistake in a listing here.</p>
       </section>
       <section className="suggest-content">
         <div className="suggest-note">
-          <span className="suggest-icon" aria-hidden="true">✳</span>
-          <h2>What makes a useful suggestion?</h2>
+          <h2>What gets listed</h2>
           <ul>
-            <li>A real product with an official website</li>
-            <li>A clear use case for a specific kind of work</li>
-            <li>Details we can verify from public sources</li>
+            <li>A working AI tool with its own website or GitHub repository</li>
+            <li>A clear task it helps with</li>
+            <li>Facts we can check on a public page</li>
           </ul>
-          <p>We don’t accept paid placement for organic rankings.</p>
+          <p>Nobody can pay for a listing or a better position.</p>
         </div>
         <SubmissionForm
           initialName={params.tool?.slice(0, 100)}

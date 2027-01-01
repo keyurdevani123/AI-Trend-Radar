@@ -1,191 +1,89 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
+import { AdminAutopilot, type Autopilot } from "@/components/AdminAutopilot";
 import { AdminCatalog } from "@/components/AdminCatalog";
-import { AdminInbox } from "@/components/AdminInbox";
-import { GithubCandidateInbox } from "@/components/GithubCandidateInbox";
+import { AdminReview } from "@/components/AdminReview";
 
-type AdminView = "overview" | "catalog" | "suggestions" | "candidates";
-type Overview = {
-  tools: { total: number; drafts: number; published: number; disabled: number };
-  categories: number;
-  pendingSubmissions: number;
-  pendingCandidates: number;
-  sources: { total: number; verified: number; needsReview: number };
-  pricing: { current: number; expired: number };
-  metricSnapshots: number;
-  latestMetricAt: string | null;
-};
+type View = "autopilot" | "review" | "catalog";
+type Overview = { published: number; needsYou: number; autopilot: Autopilot | null };
 
-const sections: { id: AdminView; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "catalog", label: "Tool catalog" },
-  { id: "suggestions", label: "Suggestions" },
-  { id: "candidates", label: "GitHub leads" },
+const VIEWS: { id: View; label: string }[] = [
+  { id: "autopilot", label: "Autopilot" },
+  { id: "review", label: "Needs you" },
+  { id: "catalog", label: "Listings" },
 ];
-
-function formatDate(value: string | null) {
-  if (!value) return "No snapshots yet";
-  return new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-}
 
 export function AdminDashboard() {
   const [token, setToken] = useState("");
-  const [authenticated, setAuthenticated] = useState(false);
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [view, setView] = useState<AdminView>("overview");
+  const [view, setView] = useState<View>("autopilot");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  const refreshOverview = useCallback(async () => {
-    if (!token) return;
+  const refresh = useCallback(async () => {
     try {
-      const response = await fetch("/api/admin/overview", {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
+      const response = await fetch("/api/admin/overview", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not refresh overview.");
+      if (!response.ok) throw new Error(result.error ?? "Could not load the workspace.");
       setOverview(result);
       setMessage("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not refresh overview.");
+      setMessage(error instanceof Error ? error.message : "Could not load the workspace.");
     }
   }, [token]);
 
-  async function unlockAdmin(event: FormEvent<HTMLFormElement>) {
+  async function unlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage("");
-    try {
-      const response = await fetch("/api/admin/overview", {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not open the admin workspace.");
-      setOverview(result);
-      setAuthenticated(true);
-      setView("overview");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not open the admin workspace.");
-      setAuthenticated(false);
-      setOverview(null);
-    } finally {
-      setBusy(false);
-    }
+    await refresh();
+    setBusy(false);
   }
 
-  function lockAdmin() {
-    setToken("");
-    setAuthenticated(false);
-    setOverview(null);
-    setView("overview");
-    setMessage("");
+  if (!overview) {
+    return (
+      <div className="admin-workspace">
+        <section className="admin-access-card" aria-labelledby="admin-access-title">
+          <h2 id="admin-access-title">Open your workspace</h2>
+          <p>Enter the <code>ADMIN_API_TOKEN</code> from your server settings. It is not your Supabase password.</p>
+          <form className="admin-access-form" onSubmit={unlock}>
+            <label htmlFor="admin-api-token">Admin token</label>
+            <input id="admin-api-token" type="password" autoComplete="current-password" value={token} onChange={(event) => setToken(event.target.value)} required />
+            <button className="button button-primary" disabled={busy || !token}>{busy ? "Checking…" : "Open"}</button>
+          </form>
+          <p className="admin-access-hint">The token is forgotten when you lock or reload this page.</p>
+          {message && <p className="admin-message" role="alert">{message}</p>}
+        </section>
+      </div>
+    );
   }
 
   return (
     <div className="admin-workspace">
-      {!authenticated ? (
-        <section className="admin-access-card" aria-labelledby="admin-access-title">
-          <span className="admin-access-mark" aria-hidden="true">✳</span>
-          <p className="eyebrow eyebrow-dark">OWNER ACCESS</p>
-          <h2 id="admin-access-title">Open your private workspace</h2>
-          <p>Use the <code>ADMIN_API_TOKEN</code> configured on your server. This is not your Supabase password or service-role key.</p>
-          <form className="admin-access-form" onSubmit={unlockAdmin}>
-            <label htmlFor="admin-api-token">Admin API token</label>
-            <input
-              id="admin-api-token"
-              type="password"
-              autoComplete="current-password"
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-              required
-            />
-            <button className="button button-primary" disabled={busy || !token}>
-              {busy ? "Checking access…" : "Unlock admin"}
+      <div className="admin-bar">
+        <nav className="admin-nav" aria-label="Admin sections">
+          {VIEWS.map((item) => (
+            <button key={item.id} type="button" aria-pressed={view === item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)}>
+              {item.label}
+              {item.id === "review" && overview.needsYou > 0 && <span>{overview.needsYou}</span>}
             </button>
-          </form>
-          <p className="admin-access-hint">The token stays in this page’s memory and is cleared when you lock the workspace or reload.</p>
-          {message && <p className="admin-message" role="alert">{message}</p>}
-        </section>
+          ))}
+        </nav>
+        <button className="admin-lock-button" type="button" onClick={() => { setToken(""); setOverview(null); setView("autopilot"); }}>Lock</button>
+      </div>
+      {message && <p className="admin-message" role="alert">{message}</p>}
+      {view !== "catalog" && !overview.autopilot ? (
+        <div className="admin-notice">
+          <strong>One setup step is left.</strong> Open the Supabase SQL editor and run the file{" "}
+          <code>supabase/migrations/20261231090000_autopilot.sql</code>, then reload this page.
+        </div>
       ) : (
         <>
-          <div className="admin-workspace-topline">
-            <div>
-              <span className="admin-live-indicator" />
-              <span>Private workspace unlocked</span>
-            </div>
-            <div>
-              <button className="button button-secondary" type="button" disabled={busy} onClick={() => void refreshOverview()}>
-                Refresh data
-              </button>
-              <button className="admin-lock-button" type="button" onClick={lockAdmin}>Lock workspace</button>
-            </div>
-          </div>
-          <nav className="admin-nav" aria-label="Admin sections">
-            {sections.map((section) => (
-              <button
-                key={section.id}
-                type="button"
-                aria-pressed={view === section.id}
-                className={view === section.id ? "active" : ""}
-                onClick={() => setView(section.id)}
-              >
-                {section.label}
-                {section.id === "suggestions" && overview && overview.pendingSubmissions > 0 && <span>{overview.pendingSubmissions}</span>}
-                {section.id === "candidates" && overview && overview.pendingCandidates > 0 && <span>{overview.pendingCandidates}</span>}
-              </button>
-            ))}
-          </nav>
-          {message && <p className="admin-message" role="status">{message}</p>}
-
-          {view === "overview" && overview && (
-            <section className="admin-overview" aria-labelledby="admin-overview-title">
-              <div className="admin-overview-heading">
-                <div>
-                  <p className="eyebrow eyebrow-dark">YOUR OPERATIONS</p>
-                  <h2 id="admin-overview-title">Good work starts with trusted data.</h2>
-                  <p>Review queues, public profiles, and evidence health in one place.</p>
-                </div>
-                <button className="button button-primary" type="button" onClick={() => setView("catalog")}>Manage tool catalog <span aria-hidden="true">→</span></button>
-              </div>
-              <div className="admin-stat-grid">
-                <button type="button" className="admin-stat-card" onClick={() => setView("catalog")}>
-                  <span>Published tools</span><strong>{overview.tools.published}</strong><small>{overview.tools.drafts} drafts · {overview.tools.disabled} disabled</small>
-                </button>
-                <button type="button" className="admin-stat-card" onClick={() => setView("catalog")}>
-                  <span>Sources checked</span><strong>{overview.sources.verified}<small> / {overview.sources.total}</small></strong><small>{overview.sources.needsReview} still need review</small>
-                </button>
-                <button type="button" className="admin-stat-card" onClick={() => setView("catalog")}>
-                  <span>Current pricing facts</span><strong>{overview.pricing.current}</strong><small>{overview.pricing.expired} expired facts</small>
-                </button>
-                <button type="button" className="admin-stat-card" onClick={() => setView("suggestions")}>
-                  <span>Pending suggestions</span><strong>{overview.pendingSubmissions}</strong><small>Human review required</small>
-                </button>
-                <button type="button" className="admin-stat-card" onClick={() => setView("candidates")}>
-                  <span>GitHub leads</span><strong>{overview.pendingCandidates}</strong><small>Candidate leads · not published tools</small>
-                </button>
-                <div className="admin-stat-card static">
-                  <span>Comparable metric snapshots</span><strong>{overview.metricSnapshots}</strong><small>Latest: {formatDate(overview.latestMetricAt)}</small>
-                </div>
-              </div>
-              <div className="admin-health-grid">
-                <article className="admin-health-card">
-                  <span className="admin-health-icon" aria-hidden="true">✓</span>
-                  <div><h3>Evidence before claims</h3><p>Publishing requires a verified official source. Pricing facts require a verified source and a short expiry.</p></div>
-                </article>
-                <article className="admin-health-card">
-                  <span className="admin-health-icon" aria-hidden="true">↗</span>
-                  <div><h3>Trend data stays honest</h3><p>Candidate stars are not product popularity. Public trends need verified links and comparable snapshots.</p></div>
-                </article>
-              </div>
-              <p className="admin-overview-footnote">{overview.tools.total} tool profiles across {overview.categories} active categories.</p>
-            </section>
+          {view === "autopilot" && overview.autopilot && (
+            <AdminAutopilot token={token} data={overview.autopilot} published={overview.published} onChanged={refresh} />
           )}
-          {view === "catalog" && <AdminCatalog token={token} onChanged={() => void refreshOverview()} />}
-          {view === "suggestions" && <AdminInbox token={token} onChanged={() => void refreshOverview()} />}
-          {view === "candidates" && <GithubCandidateInbox token={token} onChanged={() => void refreshOverview()} />}
+          {view === "review" && <AdminReview token={token} onChanged={() => void refresh()} />}
+          {view === "catalog" && <AdminCatalog token={token} onChanged={() => void refresh()} />}
         </>
       )}
     </div>

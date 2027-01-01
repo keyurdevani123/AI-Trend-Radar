@@ -11,6 +11,19 @@ export type PricingEvidence = {
   sourceUrl: string;
 };
 
+/** Repository activity, measured from dated snapshots. Growth is null until about a week of history exists. */
+export type Signals = {
+  stars: number;
+  starsGained: number | null;
+  gainedOverDays: number | null;
+  measuredAt: string;
+  repoUpdatedAt: string | null;
+  repositoryUrl: string;
+};
+
+/** Who wrote the text, and whether a person approved it. */
+export type ReviewedBy = "editor" | "approved" | "ai" | "template";
+
 export type Tool = {
   id?: string;
   slug: string;
@@ -26,11 +39,14 @@ export type Tool = {
   pricing: PricingEvidence | null;
   lastVerifiedAt: string | null;
   addedAt: string;
+  reviewedBy: ReviewedBy;
+  signals: Signals | null;
+  hackerNews: { points: number; url: string } | null;
 };
 
 export const catalogUpdatedAt = "2026-12-16";
 
-const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt">[] = [
+const catalogEntries: Omit<Tool, "addedAt" | "pricing" | "lastVerifiedAt" | "reviewedBy" | "signals" | "hackerNews">[] = [
   {
     slug: "github-copilot",
     name: "GitHub Copilot",
@@ -195,39 +211,9 @@ export const tools: Tool[] = catalogEntries.map((tool) => ({
   addedAt: catalogUpdatedAt,
   pricing: null,
   lastVerifiedAt: null,
+  reviewedBy: "editor",
+  signals: null,
+  hackerNews: null,
 }));
 
 export const categories = [...new Set(tools.map((tool) => tool.category))];
-
-export function getToolBySlug(slug: string): Tool | undefined {
-  return tools.find((tool) => tool.slug === slug);
-}
-
-export function filterTools({
-  query = "",
-  category = "",
-  items = tools,
-}: {
-  query?: string;
-  category?: string;
-  items?: Tool[];
-}): Tool[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const normalizedCategory = category.trim().toLocaleLowerCase();
-
-  return items.filter((tool) => {
-    const matchesCategory =
-      !normalizedCategory || tool.category.toLocaleLowerCase() === normalizedCategory;
-    const searchableText = [
-      tool.name,
-      tool.category,
-      tool.oneLiner,
-      tool.description,
-      tool.audience,
-      ...tool.useCases,
-    ]
-      .join(" ")
-      .toLocaleLowerCase();
-    return matchesCategory && (!normalizedQuery || searchableText.includes(normalizedQuery));
-  });
-}

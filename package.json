@@ -6,8 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test tests/*.test.ts tests/*.test.mjs",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\" \"tests/*.test.mjs\"",
     "typecheck": "tsc --noEmit",
+    "autopilot": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/autopilot.ts",
+    "autopilot:dry-run": "npm run autopilot -- --dry-run",
     "seed:catalog": "node --experimental-strip-types scripts/seed-catalog.mjs"
   },
   "dependencies": {
@@ -16,6 +18,7 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

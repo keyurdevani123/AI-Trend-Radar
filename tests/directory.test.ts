@@ -21,7 +21,8 @@ function directoryFixture() {
         audience: "Developers",
         use_cases: ["Write code"],
         limitations: "Check the official site.",
-        editorial_checked_at: null,
+        editorial_checked_at: null as string | null,
+        content_origin: "editorial",
         created_at: "2026-12-01T00:00:00Z",
       },
     ],
@@ -67,19 +68,22 @@ function directoryFixture() {
         valid_until: "2026-11-20T00:00:00Z",
       },
     ],
-    metrics: [
+    windows: [
       {
         tool_id: "tool-1",
-        source_id: "source-1",
-        metric_key: "stars",
-        metric_value: "8",
-        captured_at: "2026-12-29T00:00:00Z",
+        source_type: "github",
+        source_url: "https://github.com/example/repo",
+        repo_pushed_at: "2026-12-28T00:00:00Z",
+        latest_value: 1250,
+        latest_at: "2026-12-29T00:00:00Z",
+        baseline_value: 1000,
+        baseline_at: "2026-12-22T00:00:00Z",
       },
     ],
   };
 }
 
-test("maps published database records with current cited pricing and source-specific metrics", () => {
+test("maps published database records with current cited pricing and repository growth", () => {
   const result = mapDatabaseDirectory(directoryFixture(), now);
   assert.equal(result.status, "ready");
   if (result.status !== "ready") return;
@@ -88,11 +92,18 @@ test("maps published database records with current cited pricing and source-spec
   assert.equal(result.tools[0].pricing?.model, "paid");
   assert.equal(result.tools[0].pricing?.amount, 10);
   assert.equal(result.tools[0].sources[0].verifiedAt, "2026-12-20T00:00:00Z");
-  assert.equal(result.snapshots[0].source, "github:stars");
+  assert.deepEqual(result.tools[0].signals, {
+    stars: 1250,
+    starsGained: 250,
+    gainedOverDays: 7,
+    measuredAt: "2026-12-29T00:00:00Z",
+    repoUpdatedAt: "2026-12-28T00:00:00Z",
+    repositoryUrl: "https://github.com/example/repo",
+  });
   assert.equal(result.categories[0].toolCount, 1);
 });
 
-test("does not expose pricing or trend metrics without verified source evidence", () => {
+test("does not expose pricing without verified source evidence", () => {
   const input = directoryFixture();
   const unverified = {
     ...input,
@@ -102,7 +113,6 @@ test("does not expose pricing or trend metrics without verified source evidence"
   assert.equal(result.status, "ready");
   if (result.status !== "ready") return;
   assert.equal(result.tools[0].pricing, null);
-  assert.equal(result.snapshots.length, 0);
 });
 
 test("does not claim pricing after the fact's validity period", () => {
@@ -116,4 +126,24 @@ test("rejects inconsistent foreign-key data instead of hiding a broken catalog",
   const input = directoryFixture();
   input.tools[0].category_id = "missing-category";
   assert.throws(() => mapDatabaseDirectory(input, now), /references a missing category/);
+});
+
+test("says who vouched for a listing and never credits a person for automated text", () => {
+  const reviewer = (content_origin: string, editorial_checked_at: string | null) => {
+    const input = directoryFixture();
+    Object.assign(input.tools[0], { content_origin, editorial_checked_at });
+    const result = mapDatabaseDirectory(input, now);
+    return result.status === "ready" ? result.tools[0].reviewedBy : null;
+  };
+  assert.equal(reviewer("ai", null), "ai");
+  assert.equal(reviewer("template", null), "template");
+  assert.equal(reviewer("ai", "2026-12-30T00:00:00Z"), "approved");
+  assert.equal(reviewer("editorial", null), "editor");
+});
+
+test("shows growth as unknown until a comparable older snapshot exists", () => {
+  const input = directoryFixture();
+  const windows = input.windows.map((window) => ({ ...window, baseline_value: null, baseline_at: null }));
+  const result = mapDatabaseDirectory({ ...input, windows }, now);
+  assert.equal(result.status === "ready" && result.tools[0].signals?.starsGained, null);
 });

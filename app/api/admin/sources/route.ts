@@ -1,5 +1,7 @@
+import { revalidateTag } from "next/cache";
 import { adminSupabaseHeaders, getAdminAccess, isUuid } from "@/lib/server/admin";
 import { parseSourceInput } from "@/lib/server/admin-validation";
+import { DIRECTORY_TAG } from "@/lib/server/directory";
 
 export const runtime = "nodejs";
 
@@ -97,6 +99,7 @@ export async function POST(request: Request) {
   if (!Array.isArray(rows) || rows.length !== 1) {
     return Response.json({ error: "The database did not confirm the new source." }, { status: 502 });
   }
+  revalidateTag(DIRECTORY_TAG);
   return Response.json(rows[0], { status: 201, headers: { "Cache-Control": "no-store" } });
 }
 
@@ -139,5 +142,6 @@ export async function PATCH(request: Request) {
   }
   const rows = await response.json();
   if (!Array.isArray(rows) || rows.length !== 1) return Response.json({ error: "Source not found." }, { status: 404 });
+  revalidateTag(DIRECTORY_TAG);
   return Response.json(rows[0], { headers: { "Cache-Control": "no-store" } });
 }

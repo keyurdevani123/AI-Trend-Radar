@@ -140,3 +140,30 @@ export function parsePricingInput(value: unknown): PricingInput | null {
     valid_until: new Date(validUntil).toISOString(),
   };
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type ReviewAction =
+  | { kind: "candidate" | "submission"; id: string; action: "publish" | "dismiss" }
+  | { kind: "tool"; id: string; action: "unpublish" };
+
+export function parseReviewAction(value: unknown): ReviewAction | null {
+  if (!isRecord(value)) return null;
+  const { kind, id, action } = value;
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  if (kind === "tool") return action === "unpublish" ? { kind, id, action } : null;
+  if ((kind === "candidate" || kind === "submission") && (action === "publish" || action === "dismiss")) return { kind, id, action };
+  return null;
+}
+
+export type AutopilotSettings = { enabled: boolean; max_publish_per_run: number; min_stars: number };
+
+/** Mirrors the database limits so mistakes get a clear message instead of a database error. */
+export function parseAutopilotSettings(value: unknown): AutopilotSettings | null {
+  if (!isRecord(value)) return null;
+  const { enabled, max_publish_per_run, min_stars } = value;
+  const within = (number: unknown, maximum: number): number is number =>
+    Number.isInteger(number) && Number(number) >= 0 && Number(number) <= maximum;
+  if (typeof enabled !== "boolean" || !within(max_publish_per_run, 50) || !within(min_stars, 1_000_000)) return null;
+  return { enabled, max_publish_per_run, min_stars };
+}

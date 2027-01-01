@@ -2,9 +2,10 @@ import {
   categories as seedCategoryNames,
   tools as seedTools,
   type PricingModel,
+  type ReviewedBy,
+  type Signals,
   type Tool,
 } from "../catalog.ts";
-import { calculateTrends, type MetricSnapshot, type TrendResult } from "../trends.ts";
 
 export type DirectoryCategory = {
   slug: string;
@@ -13,21 +14,14 @@ export type DirectoryCategory = {
   toolCount: number;
 };
 
-export type DirectorySnapshot = MetricSnapshot & {
-  metricKey: string;
-  sourceLabel: string;
-  sourceUrl: string;
-  capturedAt: string;
-};
-
 export type DirectoryResult =
   | {
       status: "ready";
       mode: "database" | "sample";
       tools: Tool[];
       categories: DirectoryCategory[];
-      snapshots: DirectorySnapshot[];
-      latestSnapshotAt: string | null;
+      /** When repository activity was last measured. */
+      measuredAt: string | null;
       verifiedSourceCount: number;
     }
   | {
@@ -55,6 +49,7 @@ type RawTool = {
   use_cases: string[];
   limitations: string;
   editorial_checked_at: string | null;
+  content_origin: string;
   created_at: string;
 };
 
@@ -79,12 +74,15 @@ type RawPricing = {
   valid_until: string;
 };
 
-type RawMetric = {
+type RawWindow = {
   tool_id: string;
-  source_id: string;
-  metric_key: string;
-  metric_value: number | string;
-  captured_at: string;
+  source_type: string;
+  source_url: string;
+  repo_pushed_at: string | null;
+  latest_value: number;
+  latest_at: string;
+  baseline_value: number | null;
+  baseline_at: string | null;
 };
 
 type RawDirectory = {
@@ -92,27 +90,7 @@ type RawDirectory = {
   tools: RawTool[];
   sources: RawSource[];
   pricing: RawPricing[];
-  metrics: RawMetric[];
-};
-
-const METRIC_SOURCE_NAMES: Record<string, string> = {
-  stars: "GitHub stars",
-  forks: "GitHub forks",
-  hn_points: "Hacker News points",
-  hn_comments: "Hacker News comments",
-  product_hunt_votes: "Product Hunt votes",
-  downloads: "Downloads",
-  model_downloads: "Model downloads",
-};
-
-const EXPECTED_METRIC_SOURCE: Record<string, string> = {
-  stars: "github",
-  forks: "github",
-  hn_points: "hacker_news",
-  hn_comments: "hacker_news",
-  product_hunt_votes: "product_hunt",
-  downloads: "hugging_face",
-  model_downloads: "hugging_face",
+  windows: RawWindow[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -173,6 +151,8 @@ function parseTool(row: Record<string, unknown>): RawTool {
     use_cases: stringArray(row.use_cases, "tools.use_cases"),
     limitations: stringValue(row.limitations, "tools.limitations"),
     editorial_checked_at: nullableString(row.editorial_checked_at, "tools.editorial_checked_at"),
+    // Missing until the autopilot migration has been applied; every earlier entry was written by hand.
+    content_origin: nullableString(row.content_origin, "tools.content_origin") ?? "editorial",
     created_at: stringValue(row.created_at, "tools.created_at"),
   };
 }
@@ -207,14 +187,38 @@ function parsePricing(row: Record<string, unknown>): RawPricing {
   };
 }
 
-function parseMetric(row: Record<string, unknown>): RawMetric {
+function parseWindow(row: Record<string, unknown>): RawWindow {
   return {
-    tool_id: stringValue(row.tool_id, "tool_metric_snapshots.tool_id"),
-    source_id: stringValue(row.source_id, "tool_metric_snapshots.source_id"),
-    metric_key: stringValue(row.metric_key, "tool_metric_snapshots.metric_key"),
-    metric_value: numericValue(row.metric_value, "tool_metric_snapshots.metric_value"),
-    captured_at: stringValue(row.captured_at, "tool_metric_snapshots.captured_at"),
+    tool_id: stringValue(row.tool_id, "tool_metric_windows.tool_id"),
+    source_type: stringValue(row.source_type, "tool_metric_windows.source_type"),
+    source_url: stringValue(row.source_url, "tool_metric_windows.source_url"),
+    repo_pushed_at: nullableString(row.repo_pushed_at, "tool_metric_windows.repo_pushed_at"),
+    latest_value: numericValue(row.latest_value, "tool_metric_windows.latest_value"),
+    latest_at: stringValue(row.latest_at, "tool_metric_windows.latest_at"),
+    baseline_value: row.baseline_value === null ? null : numericValue(row.baseline_value, "tool_metric_windows.baseline_value"),
+    baseline_at: nullableString(row.baseline_at, "tool_metric_windows.baseline_at"),
   };
+}
+
+function signalsFrom(window: RawWindow | undefined): Signals | null {
+  if (!window) return null;
+  const hasBaseline = window.baseline_value !== null && window.baseline_at !== null;
+  return {
+    stars: window.latest_value,
+    starsGained: hasBaseline ? window.latest_value - window.baseline_value! : null,
+    gainedOverDays: hasBaseline
+      ? Math.round((Date.parse(window.latest_at) - Date.parse(window.baseline_at!)) / 86_400_000)
+      : null,
+    measuredAt: window.latest_at,
+    repoUpdatedAt: window.repo_pushed_at,
+    repositoryUrl: window.source_url,
+  };
+}
+
+function reviewedBy(row: RawTool): ReviewedBy {
+  if (row.content_origin === "editorial") return "editor";
+  if (row.editorial_checked_at) return "approved";
+  return row.content_origin === "template" ? "template" : "ai";
 }
 
 export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): DirectoryResult {
@@ -237,6 +241,9 @@ export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): Direc
     }
   }
 
+  const windowFor = (toolId: string, sourceType: string) =>
+    raw.windows.find((window) => window.tool_id === toolId && window.source_type === sourceType);
+
   const publishedTools = raw.tools.map((row): Tool => {
     const category = categoriesById.get(row.category_id);
     if (!category) throw new Error(`Published tool ${row.slug} references a missing category.`);
@@ -253,6 +260,7 @@ export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): Direc
       ...toolSources.map((source) => source.verified_at),
       pricing?.checked_at ?? null,
     ].filter((value): value is string => value !== null);
+    const discussion = windowFor(row.id, "hacker_news");
 
     return {
       id: row.id,
@@ -284,6 +292,9 @@ export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): Direc
         : null,
       lastVerifiedAt: verificationDates.sort().at(-1) ?? null,
       addedAt: row.created_at,
+      reviewedBy: reviewedBy(row),
+      signals: signalsFrom(windowFor(row.id, "github")),
+      hackerNews: discussion ? { points: discussion.latest_value, url: discussion.source_url } : null,
     };
   });
 
@@ -300,49 +311,12 @@ export function mapDatabaseDirectory(raw: RawDirectory, now = new Date()): Direc
     .sort((left, right) => left.sortOrder - right.sortOrder)
     .map(({ sortOrder: _sortOrder, ...category }) => category);
 
-  const sourceById = new Map(raw.sources.map((source) => [source.id, source]));
-  const nameById = new Map(raw.tools.map((tool) => [tool.id, tool.name]));
-  const categoryByToolId = new Map(
-    raw.tools.map((tool) => [
-      tool.id,
-      categoriesById.get(tool.category_id)?.name ?? "",
-    ]),
-  );
-  const snapshots = raw.metrics
-    .filter((metric) => publishedToolIds.has(metric.tool_id))
-    .filter((metric) => sourceById.get(metric.source_id)?.verified_at !== null)
-    .map((metric): DirectorySnapshot => {
-      const source = sourceById.get(metric.source_id);
-      const sourceName = METRIC_SOURCE_NAMES[metric.metric_key];
-      if (
-        !source ||
-        source.tool_id !== metric.tool_id ||
-        !source.verified_at ||
-        !sourceName ||
-        EXPECTED_METRIC_SOURCE[metric.metric_key] !== source.source_type
-      ) {
-        throw new Error("Metric snapshot references an incompatible source or metric.");
-      }
-      return {
-        toolId: metric.tool_id,
-        toolName: nameById.get(metric.tool_id) ?? "",
-        source: `${source.source_type}:${metric.metric_key}`,
-        sourceLabel: `${source.label} · ${sourceName}`,
-        category: categoryByToolId.get(metric.tool_id) ?? "",
-        capturedAt: metric.captured_at,
-        metricKey: metric.metric_key,
-        sourceUrl: source.source_url,
-        value: Number(metric.metric_value),
-      };
-    });
-
   return {
     status: "ready",
     mode: "database",
     tools: publishedTools,
     categories: publishedCategories,
-    snapshots,
-    latestSnapshotAt: snapshots.map((snapshot) => snapshot.capturedAt).sort().at(-1) ?? null,
+    measuredAt: raw.windows.map((window) => window.latest_at).sort().at(-1) ?? null,
     verifiedSourceCount: raw.sources.filter((source) =>
       publishedToolIds.has(source.tool_id) && source.verified_at !== null,
     ).length,
@@ -363,106 +337,107 @@ function sampleDirectory(): DirectoryResult {
     mode: "sample",
     tools: seedTools,
     categories,
-    snapshots: [],
-    latestSnapshotAt: null,
+    measuredAt: null,
     verifiedSourceCount: 0,
   };
 }
 
-function queryUrl(baseUrl: string, resource: string, params: Record<string, string>): URL {
-  const url = new URL(`${baseUrl}/rest/v1/${resource}`);
-  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  return url;
+/** Admin changes clear this tag; otherwise pages refresh every half hour, well ahead of the 12-hour data cycle. */
+export const DIRECTORY_TAG = "directory";
+const REVALIDATE_SECONDS = 1800;
+const PAGE = 1000;
+
+class MissingSchemaError extends Error {}
+
+/** Supabase returns at most 1,000 rows per response, so longer tables are read page by page. */
+async function readRows(baseUrl: string, key: string, resource: string, params: Record<string, string>): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  for (;;) {
+    const url = new URL(`${baseUrl}/rest/v1/${resource}`);
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    url.searchParams.set("limit", String(PAGE));
+    url.searchParams.set("offset", String(rows.length));
+    const response = await fetch(url, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      next: { revalidate: REVALIDATE_SECONDS, tags: [DIRECTORY_TAG] },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.status === 404 || response.status === 400) throw new MissingSchemaError(resource);
+    if (!response.ok) {
+      console.error("Directory query failed", { resource, status: response.status });
+      throw new Error("The directory database could not be read.");
+    }
+    const page: unknown = await response.json();
+    if (!Array.isArray(page)) throw new Error(`The directory database returned invalid ${resource} data.`);
+    rows.push(...page);
+    if (page.length < PAGE) return rows;
+  }
 }
 
-async function readRows(baseUrl: string, key: string, url: URL, label: string): Promise<unknown[]> {
-  const response = await fetch(url, {
-    headers: { apikey: key, Authorization: `Bearer ${key}` },
-    next: { revalidate: 300 },
-    signal: AbortSignal.timeout(8000),
+const TOOL_COLUMNS = "id,slug,name,canonical_url,category_id,one_liner,description,audience,use_cases,limitations,editorial_checked_at,created_at";
+
+async function loadDirectory(baseUrl: string, key: string): Promise<DirectoryResult> {
+  const read = (resource: string, params: Record<string, string>) => readRows(baseUrl, key, resource, params);
+  /** The site keeps working on the earlier schema, so deploying before migrating is safe. */
+  const beforeMigration = <T,>(fallback: () => T | Promise<T>) => (error: unknown) => {
+    if (!(error instanceof MissingSchemaError)) throw error;
+    return fallback();
+  };
+  const publishedTools = (columns: string) =>
+    read("tools", { select: columns, status: "eq.published", order: "created_at.desc,id.asc" });
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+
+  const [categories, tools, sources, pricing, windows] = await Promise.all([
+    read("categories", {
+      select: "id,slug,name,description,sort_order",
+      is_active: "eq.true",
+      order: "sort_order.asc,id.asc",
+    }),
+    publishedTools(`${TOOL_COLUMNS},content_origin`).catch(beforeMigration(() => publishedTools(TOOL_COLUMNS))),
+    read("tool_sources", {
+      select: "id,tool_id,source_type,label,source_url,verified_at,tools!inner(status)",
+      "tools.status": "eq.published",
+      order: "created_at.desc,id.asc",
+    }),
+    read("tool_pricing_facts", {
+      select: "tool_id,source_id,pricing_model,plan_label,amount,currency,billing_period,checked_at,valid_until",
+      valid_until: `gt.${today.toISOString()}`,
+      order: "checked_at.desc,id.asc",
+    }),
+    read("tool_metric_windows", {
+      select: "tool_id,source_type,source_url,repo_pushed_at,latest_value,latest_at,baseline_value,baseline_at",
+      order: "source_id.asc",
+    }).catch(beforeMigration((): unknown[] => [])),
+  ]);
+  return mapDatabaseDirectory({
+    categories: parseRows(categories, parseCategory, "categories"),
+    tools: parseRows(tools, parseTool, "tools"),
+    sources: parseRows(sources, parseSource, "sources"),
+    pricing: parseRows(pricing, parsePricing, "pricing facts"),
+    windows: parseRows(windows, parseWindow, "metric windows"),
   });
-  if (!response.ok) {
-    console.error("Directory query failed", { label, status: response.status });
-    throw new Error("The directory database could not be read.");
-  }
-  const payload: unknown = await response.json();
-  if (!Array.isArray(payload)) throw new Error(`The directory database returned invalid ${label} data.`);
-  return payload;
 }
 
 export async function getDirectory(): Promise<DirectoryResult> {
-  const rawUrl = process.env.SUPABASE_URL;
+  const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!rawUrl && !key) {
+  if (!url && !key) {
     return process.env.NODE_ENV === "development"
       ? sampleDirectory()
       : { status: "error", message: "The live catalog database is not configured." };
   }
-  if (!rawUrl || !key) {
-    return { status: "error", message: "The catalog database is missing server credentials." };
-  }
+  if (!url || !key) return { status: "error", message: "The catalog database is missing server credentials." };
 
   try {
-    const baseUrl = rawUrl.replace(/\/$/, "");
-    const capturedSinceDate = new Date();
-    capturedSinceDate.setUTCDate(capturedSinceDate.getUTCDate() - 9);
-    capturedSinceDate.setUTCHours(0, 0, 0, 0);
-    const capturedSince = capturedSinceDate.toISOString();
-    const pricingCheckedAfter = new Date();
-    pricingCheckedAfter.setUTCHours(0, 0, 0, 0);
-    const [categories, tools, sources, pricing, metrics] = await Promise.all([
-      readRows(baseUrl, key, queryUrl(baseUrl, "categories", {
-        select: "id,slug,name,description,sort_order",
-        is_active: "eq.true",
-        order: "sort_order.asc",
-        limit: "500",
-      }), "categories"),
-      readRows(baseUrl, key, queryUrl(baseUrl, "tools", {
-        select: "id,slug,name,canonical_url,category_id,one_liner,description,audience,use_cases,limitations,editorial_checked_at,created_at",
-        status: "eq.published",
-        order: "created_at.desc",
-        limit: "1000",
-      }), "tools"),
-      readRows(baseUrl, key, queryUrl(baseUrl, "tool_sources", {
-        select: "id,tool_id,source_type,label,source_url,verified_at",
-        order: "created_at.desc",
-        limit: "2000",
-      }), "sources"),
-      readRows(baseUrl, key, queryUrl(baseUrl, "tool_pricing_facts", {
-        select: "tool_id,source_id,pricing_model,plan_label,amount,currency,billing_period,checked_at,valid_until",
-        valid_until: `gt.${pricingCheckedAfter.toISOString()}`,
-        order: "checked_at.desc",
-        limit: "1000",
-      }), "pricing facts"),
-      readRows(baseUrl, key, queryUrl(baseUrl, "tool_metric_snapshots", {
-        select: "tool_id,source_id,metric_key,metric_value,captured_at",
-        captured_at: `gte.${capturedSince}`,
-        order: "captured_at.desc",
-        limit: "5000",
-      }), "metric snapshots"),
-    ]);
-
-    const mapped = mapDatabaseDirectory({
-      categories: parseRows(categories, parseCategory, "categories"),
-      tools: parseRows(tools, parseTool, "tools"),
-      sources: parseRows(sources, parseSource, "sources"),
-      pricing: parseRows(pricing, parsePricing, "pricing facts"),
-      metrics: parseRows(metrics, parseMetric, "metric snapshots"),
-    });
-    return mapped;
+    return await loadDirectory(url.replace(/\/$/, ""), key);
   } catch (error) {
     console.error("Directory database unavailable", {
       message: error instanceof Error ? error.message : "Unknown database error",
     });
-    return {
-      status: "error",
-      message: "The live directory is temporarily unavailable. Please try again shortly.",
-    };
+    // In production, failing the refresh makes Next.js keep serving the last good page.
+    // Returning an error page here would replace that good page in the cache.
+    if (process.env.NODE_ENV === "production") throw error;
+    return { status: "error", message: "The live directory is temporarily unavailable. Please try again shortly." };
   }
-}
-
-export function trendLists(
-  directory: Extract<DirectoryResult, { status: "ready" }>,
-): { popular: TrendResult[]; rising: TrendResult[] } {
-  return calculateTrends(directory.snapshots, new Date());
 }

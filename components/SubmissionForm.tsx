@@ -33,7 +33,7 @@ export function SubmissionForm({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not send this suggestion.");
       form.reset();
-      setState({ kind: "success", message: "Thanks! Your suggestion is queued for human review." });
+      setState({ kind: "success", message: "Thanks! We check new suggestions twice a day." });
     } catch (error) {
       setState({
         kind: "error",
@@ -53,15 +53,15 @@ export function SubmissionForm({
         <input name="url" type="url" required maxLength={500} placeholder="https://…" defaultValue={initialUrl} />
       </label>
       <label>
-        What is useful about it?
-        <textarea name="reason" required minLength={10} maxLength={1000} rows={4} placeholder="Share a use case or a detail we should verify." />
+        What is useful about it, or what should we fix?
+        <textarea name="reason" required minLength={10} maxLength={1000} rows={4} placeholder="For example: it turns meeting recordings into notes." />
       </label>
       <label>
         Email for a follow-up <span className="optional">(optional)</span>
         <input name="email" type="email" maxLength={254} placeholder="you@example.com" />
       </label>
       <button className="button button-primary" type="submit" disabled={state.kind === "sending"}>
-        {state.kind === "sending" ? "Sending…" : "Send for review"}
+        {state.kind === "sending" ? "Sending…" : "Send"}
       </button>
       {state.message && (
         <p className={`form-message ${state.kind}`} role={state.kind === "error" ? "alert" : "status"}>
@@ -69,8 +69,7 @@ export function SubmissionForm({
         </p>
       )}
       <p className="form-privacy">
-        Suggestions are reviewed before publication. Email is optional and used only if a curator
-        needs to clarify your suggestion.
+        Your email is only used if we have a question about this suggestion.
       </p>
     </form>
   );

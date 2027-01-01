@@ -2,157 +2,148 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DirectoryNotice } from "@/components/DirectoryNotice";
+import { ToolCard } from "@/components/ToolCard";
+import { Unavailable } from "@/components/Unavailable";
+import type { ReviewedBy, Tool } from "@/lib/catalog";
+import { formatDate, formatGain, formatNumber, formatPrice, PRICING_LABELS } from "@/lib/format";
 import { getDirectory } from "@/lib/server/directory";
+import { relatedTools } from "@/lib/signals";
 
-export const revalidate = 300;
+export const revalidate = 1800;
 
-type ToolParams = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }> };
 
-export async function generateMetadata({ params }: ToolParams): Promise<Metadata> {
+const PROVENANCE: Record<ReviewedBy, string> = {
+  editor: "Written and checked by an editor.",
+  approved: "Written automatically from the project’s own page, then approved by an editor.",
+  ai: "Written by AI from the project’s own page and checked by automatic rules. No person has reviewed it yet.",
+  template: "Built automatically from the project’s repository details. No person has reviewed it yet.",
+};
+
+export async function generateStaticParams() {
+  const directory = await getDirectory();
+  return directory.status === "ready" ? directory.tools.map(({ slug }) => ({ slug })) : [];
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const directory = await getDirectory();
-  if (directory.status === "error") return {};
-  const tool = directory.tools.find((item) => item.slug === slug);
+  const tool = directory.status === "ready" ? directory.tools.find((item) => item.slug === slug) : undefined;
   if (!tool) return {};
-
+  const title = `${tool.name}: what it does, pricing, and limits`;
   return {
-    title: `${tool.name}: use cases, evidence, and pricing status`,
-    description: `${tool.oneLiner} Review fit, limitations, source links, and the date pricing was last checked.`,
+    title,
+    description: tool.oneLiner,
     alternates: { canonical: `/tools/${tool.slug}` },
-    openGraph: {
-      title: `${tool.name} — AI Trend Radar`,
-      description: tool.oneLiner,
-      type: "article",
-    },
+    openGraph: { title, description: tool.oneLiner, type: "article" },
   };
 }
 
-function displayDate(value: string): string {
-  return new Date(value).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-export default async function ToolPage({ params }: ToolParams) {
-  const { slug } = await params;
-  const directory = await getDirectory();
-  if (directory.status === "error") {
-    return (
-      <main id="main" className="page-main">
-        <section className="page-intro">
-          <p className="eyebrow eyebrow-dark">DIRECTORY UNAVAILABLE</p>
-          <h1>We couldn’t load this listing.</h1>
-          <p>{directory.message}</p>
-        </section>
-      </main>
-    );
-  }
-  const tool = directory.tools.find((item) => item.slug === slug);
-  if (!tool) notFound();
-
-  const jsonLd = {
+function structuredData(tool: Tool) {
+  return JSON.stringify({
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: tool.name,
     applicationCategory: tool.category,
-    description: tool.description,
+    description: tool.oneLiner,
     url: tool.officialUrl,
-  };
+    ...(tool.pricing?.model === "free" ? { offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } } : {}),
+  }).replace(/</g, "\\u003c");
+}
+
+export default async function ToolPage({ params }: Props) {
+  const { slug } = await params;
+  const directory = await getDirectory();
+  if (directory.status === "error") return <Unavailable message={directory.message} />;
+  const tool = directory.tools.find((item) => item.slug === slug);
+  if (!tool) notFound();
+  const { pricing, signals, hackerNews } = tool;
+  const related = relatedTools(tool, directory.tools);
+  const categorySlug = directory.categories.find((category) => category.name === tool.category)?.slug;
 
   return (
     <main id="main" className="page-main detail-page">
       <DirectoryNotice mode={directory.mode} />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
-      />
-      <div className="detail-topline">
-        <Link href="/explore" className="back-link"><span aria-hidden="true">←</span> Explore tools</Link>
-        <span className="category-label">{tool.category}</span>
-      </div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData(tool) }} />
+      <p className="breadcrumb">
+        <Link href="/explore">All tools</Link> / {categorySlug ? <Link href={`/categories/${categorySlug}`}>{tool.category}</Link> : tool.category}
+      </p>
       <section className="detail-hero">
-        <p className="eyebrow eyebrow-dark">EDITORIAL TOOL PROFILE</p>
         <h1>{tool.name}</h1>
         <p className="detail-lede">{tool.oneLiner}</p>
         <a className="button button-primary" href={tool.officialUrl} target="_blank" rel="noopener noreferrer">
-          Visit official website <span aria-hidden="true">↗</span>
+          Visit {tool.name} <span aria-hidden="true">↗</span>
         </a>
-        <p className="source-disclaimer">Opens an external provider site. We do not imply endorsement or guarantee current availability.</p>
       </section>
 
       <div className="detail-layout">
         <div className="detail-content">
-          <section className="detail-block">
-            <p className="eyebrow eyebrow-dark">OVERVIEW</p>
-            <h2>What it does</h2>
-            <p>{tool.description}</p>
-          </section>
-          <section className="detail-block">
-            <p className="eyebrow eyebrow-dark">PRACTICAL FIT</p>
-            <h2>Who it may suit</h2>
-            <p>{tool.audience}</p>
-            <h3>Tasks to evaluate</h3>
-            <ul className="use-case-list">{tool.useCases.map((useCase) => <li key={useCase}>{useCase}</li>)}</ul>
-          </section>
-          <section className="detail-block limitation-block">
-            <p className="eyebrow eyebrow-dark">TRADE-OFFS</p>
-            <h2>Limitations to check</h2>
-            <p>{tool.limitations}</p>
-          </section>
+          <section className="detail-block"><h2>What it does</h2><p>{tool.description}</p></section>
+          {tool.audience && <section className="detail-block"><h2>Best for</h2><p>{tool.audience}</p></section>}
+          {tool.useCases.length > 0 && (
+            <section className="detail-block">
+              <h2>Use it to</h2>
+              <ul className="use-case-list">{tool.useCases.map((useCase) => <li key={useCase}>{useCase}</li>)}</ul>
+            </section>
+          )}
+          {tool.limitations && <section className="detail-block limitation-block"><h2>Limitations</h2><p>{tool.limitations}</p></section>}
+          <p className="provenance">
+            {PROVENANCE[tool.reviewedBy]} <Link href="/how-it-works">How listings are made</Link>
+          </p>
         </div>
         <aside className="detail-aside">
           <div className="aside-card">
-            <span className="aside-icon" aria-hidden="true">₹</span>
-            <h2>Pricing status</h2>
-            {tool.pricing ? (
+            <h2>Pricing</h2>
+            {pricing ? (
               <>
-                <p><strong>{tool.pricing.label}</strong>{tool.pricing.amount !== null && tool.pricing.currency
-                  ? ` · ${new Intl.NumberFormat("en-IN", { style: "currency", currency: tool.pricing.currency, maximumFractionDigits: 2 }).format(tool.pricing.amount)}${tool.pricing.period ? `/${tool.pricing.period}` : ""}`
-                  : ""}</p>
-                <p>Checked {displayDate(tool.pricing.checkedAt)} · valid through {displayDate(tool.pricing.validUntil)}.</p>
-                <a href={tool.pricing.sourceUrl} target="_blank" rel="noopener noreferrer">Pricing evidence ↗</a>
+                <p className="aside-figure">{PRICING_LABELS[pricing.model]}</p>
+                <p>{formatPrice(pricing)}. Checked {formatDate(pricing.checkedAt)}.</p>
+                <a href={pricing.sourceUrl} target="_blank" rel="noopener noreferrer">See the source ↗</a>
               </>
             ) : (
               <>
-                <p>No current, dated pricing fact is stored. Check the provider’s pricing page for current plans, taxes, and regional availability.</p>
-                <a href={tool.officialUrl} target="_blank" rel="noopener noreferrer">Check provider site ↗</a>
+                <p>We have no recent price check for this tool.</p>
+                <a href={tool.officialUrl} target="_blank" rel="noopener noreferrer">Check the official site ↗</a>
               </>
             )}
           </div>
+          {signals && (
+            <div className="aside-card">
+              <h2>GitHub activity</h2>
+              <dl className="fact-list">
+                <div><dt>Total stars</dt><dd>{formatNumber(signals.stars)}</dd></div>
+                <div>
+                  <dt>{signals.gainedOverDays ? `Last ${signals.gainedOverDays} days` : "Last 7 days"}</dt>
+                  <dd>{signals.starsGained !== null ? formatGain(signals.starsGained) : "Collecting"}</dd>
+                </div>
+                {signals.repoUpdatedAt && <div><dt>Last updated</dt><dd>{formatDate(signals.repoUpdatedAt)}</dd></div>}
+              </dl>
+              <a href={signals.repositoryUrl} target="_blank" rel="noopener noreferrer">View repository ↗</a>
+            </div>
+          )}
           <div className="aside-card source-card">
-            <p className="eyebrow eyebrow-dark">EVIDENCE</p>
-            <h2>Sources & review dates</h2>
-            {tool.sources.length > 0 ? (
-              <ul>
-                {tool.sources.map((source) => (
-                  <li key={`${source.url}-${source.label}`}>
-                    <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label} <span aria-hidden="true">↗</span></a>
-                    <p className="source-check">
-                      {source.verifiedAt ? `Checked ${displayDate(source.verifiedAt)}` : "Not independently checked"}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No source record has been added yet. Use the official website link above as a starting point.</p>
-            )}
-            <p className="source-note">
-              {tool.lastVerifiedAt
-                ? `Latest recorded review: ${displayDate(tool.lastVerifiedAt)}.`
-                : "No dated editorial or source verification is recorded for this listing."}
-            </p>
+            <h2>Sources</h2>
+            <ul>
+              {tool.sources.map((source) => (
+                <li key={`${source.url}-${source.label}`}>
+                  <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label} ↗</a>
+                  <small>{source.verifiedAt ? `Checked ${formatDate(source.verifiedAt)}` : "Not checked yet"}</small>
+                </li>
+              ))}
+              {hackerNews && <li><small>{formatNumber(hackerNews.points)} points on Hacker News</small></li>}
+            </ul>
           </div>
-          <Link
-            href={`/suggest?tool=${encodeURIComponent(tool.name)}&url=${encodeURIComponent(tool.officialUrl)}`}
-            className="report-link"
-          >
-            Suggest a correction <span aria-hidden="true">→</span>
+          <Link href={`/suggest?tool=${encodeURIComponent(tool.name)}&url=${encodeURIComponent(tool.officialUrl)}`} className="report-link">
+            Report a mistake
           </Link>
         </aside>
       </div>
+      {related.length > 0 && (
+        <section className="related" aria-labelledby="related-title">
+          <h2 id="related-title">More in {tool.category}</h2>
+          <div className="tool-grid">{related.map((item) => <ToolCard key={item.slug} tool={item} />)}</div>
+        </section>
+      )}
     </main>
   );
 }

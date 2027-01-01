@@ -1,0 +1,55 @@
+# Autopilot rules
+
+Everything here runs in `pipeline/`. Limits marked *setting* can be changed in `/admin`; the others are in `pipeline/config.ts`.
+
+## 1. Rules before any AI call (`pipeline/rules.ts`)
+
+- **Rejected:** forks, archived, no update in 180 days, no description, mostly non-English description, lists, courses, books, prompt collections, adult or leaked content.
+- **Waits 14 days:** fewer than 300 stars (*setting*). A "Show HN" launch needs a third of that.
+- **Held for you:** security-testing or cloning tools, more than 2,000 stars with almost no forks, or more than 5,000 stars within 14 days of creation.
+
+## 2. AI profile (`pipeline/ai.ts`, `pipeline/profile.ts`)
+
+The AI receives the repository details and the start of its README, marked as untrusted text. Its answer must fit a fixed schema. It is refused, and corrected once, unless:
+
+- at least two evidence quotes appear word for word in the source;
+- every number in the text appears in the source;
+- the tool name appears in the source;
+- there are no links, markup, or marketing words;
+- each field has a sensible length.
+
+After three failed runs, the candidate is held with a basic draft.
+
+## 3. Decision (`pipeline/review.ts`)
+
+| AI result | Outcome |
+| --- | --- |
+| Not a usable AI tool | Rejected |
+| Adult, abusive, or scam content | Rejected |
+| Other risk flag, or confidence under 0.80 | Held for you |
+| Otherwise | Published, at most 12 per run (*setting*) |
+
+Confidence is the model's own estimate. It is only one of several checks because models can be wrong about themselves. To change it, run `update autopilot_settings set min_confidence = 0.85;` in Supabase.
+
+## 4. After publishing (`pipeline/maintain.ts`)
+
+- Archived repositories are taken down at once; unreachable ones after three checks in a row. Only listings that autopilot created are affected.
+- "Free, open source" is renewed while the licence stays the same and ends when it changes.
+- Every publish and removal is recorded in `admin_audit`, with the evidence quotes.
+
+## Suggestions from visitors
+
+- GitHub links join the normal queue. If the project has few stars, it is held for you instead of waiting.
+- Websites get a draft but are never published without you, because anyone can submit one.
+- A message about a tool you already list is shown to you as a correction.
+
+## Free-plan budget
+
+| Resource | Use per run |
+| --- | --- |
+| GitHub search | 16 requests |
+| GitHub repository data | 1 request per 40 repositories |
+| AI | At most 40 requests, spaced 6.5 seconds apart |
+| GitHub Actions | A few minutes, 25 at most |
+
+When an AI quota ends, the backup provider takes over; when both end, candidates wait for the next run. Free quotas change, so check your limits in the provider's console. If a model is retired, set the Actions variable `GEMINI_MODEL` or `GROQ_MODEL`; no code change is needed.

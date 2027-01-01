@@ -1,57 +1,85 @@
 # AI Trend Radar
 
-A lightweight Next.js directory for discovering AI tools by task. Public tool pages are statically generated with source links, practical use cases, limitations, and SEO metadata. Popularity labels are intentionally withheld until dated, comparable trend snapshots exist.
+A searchable directory of AI tools that finds, checks, and publishes listings by itself, twice a day, on free plans.
+
+## How it works
+
+```
+GitHub Actions (every 12 hours)
+  1. Metrics      record stars for every published tool, retire dead repositories
+  2. Discovery    GitHub topics + "Show HN" launches on Hacker News
+  3. Suggestions  read the websites visitors sent and prepare a draft
+  4. Review       rules -> AI writes the profile -> grounding checks -> publish, hold, or reject
+  5. Upgrades     rewrite basic entries once an AI key is available
+  6. Housekeeping delete old history, close unanswered questions
+        |
+Supabase Postgres  ->  Next.js on your web host (cached pages)
+```
+
+What happens to a candidate:
+
+| Result | When | Your work |
+| --- | --- | --- |
+| Published | Passes the rules, and the AI text is backed by exact quotes from the project's page | None |
+| Rejected | Lists, courses, inactive, unsafe, or not an AI tool | None |
+| Needs you | AI unsure, sensitive use, odd star pattern, or a website a visitor suggested | One click, or ignore it for 30 days |
+
+The full rules are in [docs/autopilot.md](docs/autopilot.md).
+
+## Set up
+
+1. **Database.** In the Supabase SQL editor, run these files in order. All are safe to re-run.
+   1. `supabase/schema.sql`
+   2. `supabase/migrations/20261230220000_public_catalog.sql`
+   3. `supabase/migrations/20261231090000_autopilot.sql`
+2. **AI key (free).** Create one at [Google AI Studio](https://aistudio.google.com/apikey) or [Groq](https://console.groq.com/keys). With both, the second is the backup. Without any, only well-known projects with a clear description are published, with basic text; the rest wait for a key.
+3. **GitHub Actions secrets** (repository Settings > Secrets and variables > Actions): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `GEMINI_API_KEY` and/or `GROQ_API_KEY`. `GITHUB_TOKEN` is provided automatically.
+4. **Web host variables:** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_API_TOKEN` (long and random), `NEXT_PUBLIC_SITE_URL`, and optionally `NEXT_PUBLIC_CONTACT_EMAIL`.
+5. **First run:** GitHub > Actions > Autopilot > Run workflow.
+
+A new, empty project can add the ten starter tools as drafts with `npm run seed:catalog`. Do not re-run it later: it overwrites edits to those ten.
 
 ## Run locally
 
+Requires Node 22.18 or newer.
+
 ```powershell
 npm install
-npm run dev
-```
-
-Open `http://localhost:3000`. To run checks:
-
-```powershell
-npm test
+npm run dev                # http://localhost:3000
+npm test                   # includes the real SQL in an embedded Postgres
 npm run typecheck
 npm run build
+npm run autopilot:dry-run  # reads real data, only prints what it would change
 ```
 
-## Modules
+Copy `.env.example` to `.env.local` first. Without Supabase values, `npm run dev` shows a labelled preview catalog.
 
-- **Catalog and discovery:** `/`, `/explore`, and `/tools/[slug]` read published tools from Supabase. Search, category, verified-pricing, sort, and page filters share one directory catalog. Development without database credentials shows an explicitly labeled preview; production without credentials shows a configuration error, not sample listings.
-- **Evidence and pricing:** tools, categories, source links, price facts, and time-series metrics are stored separately. Pricing appears only while a source-backed verification fact is current; unverified or expired price data stays visibly unverified.
-- **Trend tracking:** `/track` distinguishes tools newly added to the directory from Popular and Rising signals. Rankings stay source/category scoped and require fresh comparable snapshots; no cross-source score is produced.
-- **Searchable tool pages:** `/tools/[slug]` includes audiences, use cases, limitations, official links, canonical metadata, and SoftwareApplication structured data.
-- **Suggestion intake:** `/suggest` accepts ideas for human review; `/api/submissions` validates input and writes only pending entries.
-- **Admin workspace:** `/admin` provides a single-token owner dashboard for catalog drafts, source verification, dated pricing facts, submission review, GitHub candidate review, and data health. Publishing requires a checked official source; reviewing a lead never publishes it.
-- **Automated discovery:** `.github/workflows/collect-candidates.yml` runs twice daily and on manual dispatch. One script collects GitHub repository candidates for review; another records metrics only for verified GitHub/Hacker News sources linked to published tools. Both candidate and published metric history are separate and retained for 90 days.
-- **Source policy:** see [`docs/data-sources.md`](./docs/data-sources.md) for the recommended primary sources, API constraints, and what each signal can/cannot support.
-- **Editorial controls:** see [`docs/curation.md`](./docs/curation.md) for the manual verification/publishing steps and safe source-linking SQL.
-- **SEO and presentation:** responsive styles, semantic HTML, sitemap, robots rules, and page-specific metadata.
+## Admin
 
-## Supabase setup (live catalog and submissions)
+`/admin` has three tabs:
 
-The local development preview works without external credentials. Production needs Supabase configured to display live listings. To persist suggestions and use `/admin`:
+- **Autopilot:** pause or resume, see recent runs, remove a listing (it will not come back), change limits.
+- **Needs you:** optional decisions with the draft already written.
+- **Listings:** edit any profile, its sources, or its pricing by hand.
 
-1. Create a Supabase project. Run [`supabase/schema.sql`](./supabase/schema.sql), then run [`supabase/migrations/20261230220000_public_catalog.sql`](./supabase/migrations/20261230220000_public_catalog.sql) in its SQL editor. The migration is additive and leaves your existing 141 GitHub candidates intact.
-2. Copy `.env.example` to `.env.local`.
-3. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the Supabase project settings. The service-role key is server-only; never use a `NEXT_PUBLIC_` prefix for it.
-4. Set `ADMIN_API_TOKEN` to a unique, long random secret and restart the app. Locally, open `http://localhost:3000/admin`; in production, set the same server-only variable in your web host, redeploy, and open `<your-site>/admin`. Enter only this admin token in the page—not a Supabase key. It is held in page memory and cleared when you lock the workspace or reload.
-5. Run `npm run seed:catalog` to idempotently add the 10 starter listings as **drafts**, categories, and official links. The script reads `.env.local`. A curator must verify each listing and explicitly publish it in Supabase (`status = 'published'`, with `editorial_checked_at` set) before it appears publicly. Seeded source verification and pricing facts remain unset. Only add pricing facts after verifying an `official` source link; the pricing record reuses that source row rather than duplicating its URL.
-6. Set `NEXT_PUBLIC_SITE_URL` to the canonical production origin before deployment so generated SEO URLs are correct.
-7. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as GitHub repository Actions secrets. Set the same server-only variables in the web host (for example, Vercel) to enable the live catalog. GitHub Actions supplies `GITHUB_TOKEN`; no personal GitHub token is needed.
-8. To populate trend history, a curator must first add and verify an exact GitHub repository (`source_type='github'`, `external_id='owner/repo'`) or Hacker News story (`source_type='hacker_news'`, `external_id='<story id>'`) for a published tool. Scheduled runs then collect those metrics. Candidate rows are not automatically linked to public tools.
+If a run has a problem, GitHub emails you, because the workflow is marked as failed.
 
-Suggestion intake is limited to five submissions per IP per UTC day. The database stores only a keyed hash for that rate limit and removes entries older than 30 days. The app expects the hosting proxy to provide `x-real-ip` or `x-forwarded-for`; production requests without a client address fail closed.
+## Structure
 
-## Current data and boundaries
+| Path | Purpose |
+| --- | --- |
+| `pipeline/` | The scheduled job. No npm dependencies. |
+| `scripts/autopilot.ts` | Its command-line entry |
+| `app/`, `components/` | Website and admin |
+| `lib/` | Search, ranking, formatting, and database reads |
+| `supabase/` | SQL schema and migrations |
+| `tests/` | Unit tests, plus pipeline tests against real SQL |
 
-As of 2026-12-30, nine starter profiles have been checked against official product or documentation pages and published; Perplexity remains a draft because its official pages could not be reviewed here. Pricing facts and published-tool metric snapshots are still empty, so the UI correctly shows those as unverified or unavailable. GitHub candidate repositories remain separate and are never published automatically. Popular and Rising results require linked, verified sources and enough comparable history; candidate snapshots do not count as product metrics. Product Hunt ingestion is deferred pending commercial-use permission. AI summaries, analytics, and bot-challenge integration are not connected. No source metrics are fabricated.
+## Known limits
 
-## Credentials / API keys
-
-- **No AI/provider API key** is needed. Local development uses a clearly labeled preview; the live catalog, saved submissions, and admin data require server-side Supabase URL + service-role key.
-- **`ADMIN_API_TOKEN`** is needed for the private admin workspace at `/admin`; it is separate from all Supabase keys.
-- GitHub Actions provides a scoped `GITHUB_TOKEN` for repository candidate search; no additional key is needed for this collector.
-- Hacker News collection needs no API key. Product Hunt and OpenRouter integrations are deferred pending access/terms review; no model API key is used by this build.
+- Popular and Rising use GitHub stars, so tools without a public repository (ChatGPT, Midjourney) appear only in New, search, and categories.
+- Rising needs about a week of history for each tool.
+- Prices of commercial products are entered by hand under Listings. Only open-source licences are detected automatically.
+- Automatic checks catch invented quotes, numbers, and links. They cannot prove that every sentence is right, so pages say when no person has reviewed them.
+- On free Gemini, submitted text may be used to improve Google's products. Only public project pages are sent, never visitor emails or notes.
+- GitHub pauses scheduled workflows in public repositories after 60 days without repository activity. Any commit, or the Enable button in the Actions tab, restarts them.

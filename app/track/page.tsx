@@ -1,47 +1,43 @@
 import type { Metadata } from "next";
 import { DirectoryNotice } from "@/components/DirectoryNotice";
-import { TrackClient } from "@/components/TrackClient";
-import { getDirectory, trendLists } from "@/lib/server/directory";
+import { LISTS, toolsFor } from "@/components/SignalList";
+import { TrackClient, type TrackList } from "@/components/TrackClient";
+import { Unavailable } from "@/components/Unavailable";
+import { formatDate } from "@/lib/format";
+import { getDirectory } from "@/lib/server/directory";
+import type { ListName } from "@/lib/signals";
 
-export const revalidate = 300;
+export const revalidate = 1800;
 
 export const metadata: Metadata = {
-  title: "Track new, popular, and rising AI tools",
-  description:
-    "Discover newly added AI tools and learn how source-specific popularity and growth signals are tracked without mixing incomparable metrics.",
+  title: "New, popular, and rising AI tools",
+  description: "See newly added AI tools, the most starred projects, and the fastest growing ones over the last seven days.",
+  alternates: { canonical: "/track" },
 };
+
+const ROWS = 30;
 
 export default async function TrackPage() {
   const directory = await getDirectory();
-  if (directory.status === "error") {
-    return (
-      <main id="main" className="page-main">
-        <section className="page-intro">
-          <p className="eyebrow eyebrow-dark">TRACKER UNAVAILABLE</p>
-          <h1>Trend data couldn’t be loaded.</h1>
-          <p>{directory.message}</p>
-        </section>
-      </main>
-    );
-  }
-  const trends = trendLists(directory);
+  if (directory.status === "error") return <Unavailable message={directory.message} />;
+  const lists = (Object.keys(LISTS) as ListName[]).map((name): TrackList => ({
+    name,
+    ...LISTS[name],
+    tools: toolsFor(name, directory.tools).slice(0, ROWS)
+      .map(({ slug, name: toolName, category, oneLiner, addedAt, signals }) => ({ slug, name: toolName, category, oneLiner, addedAt, signals })),
+  }));
 
   return (
     <main id="main" className="page-main">
       <DirectoryNotice mode={directory.mode} />
       <section className="page-intro">
-        <p className="eyebrow eyebrow-dark">DISCOVERY SIGNALS</p>
-        <h1>Track what’s changing</h1>
-        <p>See what was added and which published tools show comparable source activity. Every signal names its source and measurement window.</p>
+        <h1>New, popular, and rising</h1>
+        <p>
+          Counts are collected from GitHub twice a day.
+          {directory.measuredAt && ` Last collected ${formatDate(directory.measuredAt)}.`}
+        </p>
       </section>
-      <section className="section-wrap track-section" aria-label="New, popular, and rising tools">
-        <TrackClient
-          tools={directory.tools}
-          snapshots={directory.snapshots}
-          popular={trends.popular}
-          rising={trends.rising}
-        />
-      </section>
+      <section className="section-wrap track-section"><TrackClient lists={lists} /></section>
     </main>
   );
 }

@@ -1,39 +1,32 @@
 import Link from "next/link";
-import type { Tool } from "@/lib/catalog";
+import { formatCount, formatDate, formatGain, formatPrice, PRICING_LABELS } from "@/lib/format";
+import type { ToolSummary } from "@/lib/search";
 
-export function ToolCard({ tool }: { tool: Tool }) {
-  const priceLabel = tool.pricing
-    ? `${tool.pricing.label}${tool.pricing.amount !== null && tool.pricing.currency
-      ? ` · ${new Intl.NumberFormat("en-IN", {
-          style: "currency",
-          currency: tool.pricing.currency,
-          maximumFractionDigits: 2,
-        }).format(tool.pricing.amount)}${tool.pricing.period ? `/${tool.pricing.period}` : ""}`
-      : ""}`
-    : "Pricing not verified";
-
+export function ToolCard({ tool }: { tool: Omit<ToolSummary, "keywords"> }) {
+  const { signals, pricing } = tool;
   return (
     <article className="tool-card">
       <div className="tool-card-top">
         <span className="category-label">{tool.category}</span>
-        <span className={`pricing-label${tool.pricing ? " verified" : ""}`}>
-          {priceLabel}
+        <span
+          className={`pricing-label${pricing ? " verified" : ""}`}
+          title={pricing ? `${formatPrice(pricing)}, checked ${formatDate(pricing.checkedAt)}` : "No current price check is stored"}
+        >
+          {pricing ? PRICING_LABELS[pricing.model] : "Price unverified"}
         </span>
       </div>
-      <h3>
-        <Link href={`/tools/${tool.slug}`}>{tool.name}</Link>
-      </h3>
+      <h3><Link href={`/tools/${tool.slug}`}>{tool.name}</Link></h3>
       <p>{tool.oneLiner}</p>
-      <p className="tool-card-evidence">
-        {tool.pricing
-          ? `Pricing checked ${new Date(tool.pricing.checkedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
-          : tool.sources.some((source) => source.verifiedAt)
-            ? "Source verification dated"
-            : "Official link supplied · not independently checked"}
+      <p className="tool-card-meta">
+        {signals ? (
+          <>
+            <span>★ {formatCount(signals.stars)}<span className="sr-only"> GitHub stars</span></span>
+            {signals.starsGained !== null && signals.starsGained > 0 && (
+              <span className="gain">{formatGain(signals.starsGained)} in {signals.gainedOverDays} days</span>
+            )}
+          </>
+        ) : <span>Added {formatDate(tool.addedAt)}</span>}
       </p>
-      <Link className="text-link" href={`/tools/${tool.slug}`}>
-        View details & sources <span aria-hidden="true">→</span>
-      </Link>
     </article>
   );
 }

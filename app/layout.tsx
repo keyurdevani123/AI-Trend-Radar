@@ -11,12 +11,12 @@ export const metadata: Metadata = {
     template: "%s | AI Trend Radar",
   },
   description:
-    "Explore a curated directory of AI tools by task, audience, and category. Compare use cases, limitations, and official sources without unverified popularity claims.",
+    "Search AI tools by task, category, and price. See what each tool does, who it suits, its limits, and the sources behind it.",
   openGraph: {
     type: "website",
     siteName: "AI Trend Radar",
     title: "AI Trend Radar — Find the right AI tool for your task",
-    description: "A source-linked, task-first guide to AI tools.",
+    description: "Find AI tools by task, with sources for every listing.",
   },
 };
 
@@ -33,8 +33,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </Link>
             <nav aria-label="Main navigation">
               <Link href="/explore">Explore</Link>
-              <Link href="/track">Track trends</Link>
-              <Link className="nav-cta" href="/suggest">Suggest a tool <span aria-hidden="true">↗</span></Link>
+              <Link href="/track">Trending</Link>
+              <Link className="nav-cta" href="/suggest">Suggest<span className="wide-only"> a tool</span></Link>
             </nav>
           </div>
         </header>
@@ -42,13 +42,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <footer className="site-footer">
           <div className="footer-inner">
             <Link href="/" className="footer-brand">AI Trend Radar</Link>
-            <p>Useful tools, clearer evidence, fewer hype claims.</p>
+            <p>Find AI tools by task, with sources for every listing.</p>
             <div className="footer-links">
               <Link href="/explore">Explore tools</Link>
-              <Link href="/track">Track trends</Link>
-              <Link href="/suggest">Suggest a tool</Link>
+              <Link href="/track">Trending</Link>
+              <Link href="/how-it-works">How it works</Link>
+              <Link href="/privacy">Privacy</Link>
             </div>
-            <small>Descriptions are editorial summaries. Verify features and terms with each provider.</small>
+            <small>Most descriptions are written by AI from official pages. Check features and terms with each provider.</small>
           </div>
         </footer>
       </body>

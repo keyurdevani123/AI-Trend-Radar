@@ -1,25 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterTools, getToolBySlug, tools } from "../lib/catalog.ts";
+import { categories, tools } from "../lib/catalog.ts";
+import { searchTools, summarize } from "../lib/search.ts";
 
-test("catalog contains unique, addressable tool slugs", () => {
-  const slugs = tools.map((tool) => tool.slug);
-  assert.equal(new Set(slugs).size, slugs.length);
-  for (const slug of slugs) assert.ok(getToolBySlug(slug));
+const summaries = tools.map(summarize);
+const names = (query: string) => searchTools(summaries, query).map((tool) => tool.name);
+
+test("starter listings have unique slugs and known categories", () => {
+  assert.equal(new Set(tools.map((tool) => tool.slug)).size, tools.length);
+  assert.ok(tools.every((tool) => categories.includes(tool.category)));
 });
 
-test("search matches names, use cases, and audience without case sensitivity", () => {
-  assert.equal(filterTools({ query: "VOICE" }).some((tool) => tool.slug === "elevenlabs"), true);
-  assert.equal(filterTools({ query: "small teams" }).some((tool) => tool.slug === "canva"), true);
-  assert.deepEqual(filterTools({ query: "no-such-tool" }), []);
+test("search by name puts the exact tool first", () => {
+  assert.equal(names("cursor")[0], "Cursor");
+  assert.equal(names("  CHATGPT ")[0], "ChatGPT");
+  assert.equal(names("mid")[0], "Midjourney");
 });
 
-test("category and query filters can be combined", () => {
-  const results = filterTools({ query: "draft", category: "Writing & Research" });
-  assert.ok(results.length > 0);
-  assert.ok(results.every((tool) => tool.category === "Writing & Research"));
+test("search understands a task written in plain words", () => {
+  assert.equal(names("automate repetitive work between apps")[0], "Zapier AI");
+  assert.ok(names("make a picture for my project").slice(0, 2).includes("Midjourney"));
+  assert.equal(names("turn my script into speech")[0], "ElevenLabs");
+  assert.ok(names("write emails").length > 0);
 });
 
-test("empty or whitespace filters return the full catalog", () => {
-  assert.equal(filterTools({ query: "  ", category: " " }).length, tools.length);
+test("search returns nothing for unrelated words and everything for an empty query", () => {
+  assert.deepEqual(names("quantum plumbing invoices"), []);
+  assert.equal(names("").length, tools.length);
+  assert.equal(names("the best ai tools").length, tools.length);
+});
+
+test("summaries leave out long text the browser does not need", () => {
+  const summary = summarize(tools[0]);
+  assert.ok(!("description" in summary) && !("limitations" in summary));
 });
